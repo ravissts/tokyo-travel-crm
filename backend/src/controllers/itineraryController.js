@@ -139,12 +139,7 @@ const createItinerary = async (req, res) => {
       createdBy: req.user?._id || req.user?.id,
     });
 
-    // Populate client and assigned agent details
-    const populatedItinerary = await Itinerary.findById(
-      itinerary._id
-    )
-      .populate("client")
-      .populate("assignedAgent", "name email");
+    const populatedItinerary = await Itinerary.findById(itinerary._id);
 
     return res.status(201).json({
       success: true,
@@ -218,14 +213,6 @@ const getAllItineraries = async (req, res) => {
 
     // Fetch itineraries
     const itineraries = await Itinerary.find(filter)
-      .populate(
-        "client",
-        "clientId fullName email mobileNumber city status"
-      )
-      .populate(
-        "assignedAgent",
-        "name email role"
-      )
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(itemsPerPage);
@@ -252,9 +239,7 @@ const getItineraryById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const itinerary = await Itinerary.findById(id)
-      .populate("client", "clientId fullName email mobileNumber city status")
-      .populate("assignedAgent", "name email role");
+    const itinerary = await Itinerary.findById(id);
 
     if (!itinerary) {
       return res.status(404).json({
@@ -299,9 +284,7 @@ const updateItinerary = async (req, res) => {
         new: true,
         runValidators: true,
       }
-    )
-      .populate("client", "clientId fullName email mobileNumber city status")
-      .populate("assignedAgent", "name email role");
+    );
 
     return res.status(200).json({
       success: true,
