@@ -3,6 +3,11 @@
 
 import api from "./api";
 
+export const checkClientContacts = async (contacts) => {
+  const { data } = await api.post("/clients/check-contacts", contacts);
+  return data;
+};
+
 // Create Client
 export const createClient = async (clientData) => {
   const { data } = await api.post("/clients", clientData);

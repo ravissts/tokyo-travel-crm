@@ -21,6 +21,41 @@ const duplicateClientResponse = (res, fields) => res.status(409).json({
   errors: Object.fromEntries(fields.map((field) => [field, duplicateContactMessages[field]])),
 });
 
+const normalizeContacts = (email, mobile) => ({
+  email: typeof email === "string" ? email.trim().toLowerCase() : "",
+  mobileNumber: ["number", "string"].includes(typeof mobile) ? String(mobile).trim() : "",
+});
+
+const findDuplicateContacts = async (email, mobileDigits, session) => {
+  const query = Client.aggregate([
+    { $project: {
+      email: { $eq: [{ $toLower: { $trim: { input: { $ifNull: ["$email", ""] } } } }, { $literal: email }] },
+      mobileNumber: { $eq: [{ $reduce: {
+        input: { $regexFindAll: { input: { $toString: { $ifNull: ["$mobileNumber", ""] } }, regex: "[0-9]+" } },
+        initialValue: "", in: { $concat: ["$$value", "$$this.match"] },
+      } }, mobileDigits] },
+    } },
+    { $match: { $or: [{ email: true }, { mobileNumber: true }] } },
+    { $group: { _id: null, email: { $max: "$email" }, mobileNumber: { $max: "$mobileNumber" } } },
+  ]);
+  const [duplicates] = await (session ? query.session(session) : query);
+  return duplicates ? Object.keys(duplicateContactMessages).filter((field) => duplicates[field]) : [];
+};
+
+const checkClientContacts = async (req, res) => {
+  const { email, mobileNumber } = normalizeContacts(req.body?.email, req.body?.mobileNumber);
+  const mobileDigits = mobileNumber.replace(/\D/g, "");
+  if (!email || !mobileDigits) return res.status(400).json({ success: false, message: "Provide an email and mobile number." });
+  try {
+    const fields = await findDuplicateContacts(email, mobileDigits);
+    if (fields.length) return duplicateClientResponse(res, fields);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Check Client Contacts Error:", error);
+    return res.status(500).json({ success: false, message: "Unable to check client contact details." });
+  }
+};
+
 const createClient = async (req, res) => {
   try {
     const {
@@ -39,18 +74,17 @@ const createClient = async (req, res) => {
       internalNotes,
     } = req.body;
 
-    const email = typeof submittedEmail === "string" ? submittedEmail.trim().toLowerCase() : "";
-    const mobileNumber = ["number", "string"].includes(typeof submittedMobile) ? String(submittedMobile).trim() : "";
+    const { email, mobileNumber } = normalizeContacts(submittedEmail, submittedMobile);
     const mobileDigits = mobileNumber.replace(/\D/g, "");
 
     // Required field validation
     if (
-      !fullName ||
-      !email ||
+      typeof fullName !== "string" || !fullName.trim() ||
+      !/^[^\s@]+@[^\s@]+$/.test(email) ||
       !mobileDigits ||
-      numberOfAdults === undefined ||
-      numberOfChildren === undefined ||
-      numberOfInfants === undefined ||
+      [numberOfAdults, numberOfChildren, numberOfInfants].some((value) =>
+        !["string", "number"].includes(typeof value) || String(value).trim() === "" ||
+        !Number.isInteger(Number(value)) || Number(value) < 0) ||
       !assignedAgent
     ) {
       return res.status(400).json({
@@ -77,35 +111,8 @@ const createClient = async (req, res) => {
         { returnDocument: "after", upsert: true, session }
       );
 
-      const [duplicates] = await Client.aggregate([
-        {
-          $project: {
-            email: {
-              $eq: [
-                { $toLower: { $trim: { input: { $ifNull: ["$email", ""] } } } },
-                { $literal: email },
-              ],
-            },
-            mobileNumber: {
-              $eq: [
-                {
-                  $reduce: {
-                    input: { $regexFindAll: { input: { $toString: { $ifNull: ["$mobileNumber", ""] } }, regex: "[0-9]+" } },
-                    initialValue: "",
-                    in: { $concat: ["$$value", "$$this.match"] },
-                  },
-                },
-                mobileDigits,
-              ],
-            },
-          },
-        },
-        { $match: { $or: [{ email: true }, { mobileNumber: true }] } },
-        { $group: { _id: null, email: { $max: "$email" }, mobileNumber: { $max: "$mobileNumber" } } },
-      ]).session(session);
-
-      if (duplicates) {
-        const fields = Object.keys(duplicateContactMessages).filter((field) => duplicates[field]);
+      const fields = await findDuplicateContacts(email, mobileDigits, session);
+      if (fields.length) {
         throw Object.assign(new Error("Duplicate client contact details"), { duplicateContactFields: fields });
       }
 
@@ -510,6 +517,7 @@ const assignItinerary = async (req, res) => {
 };
 
 module.exports = {
+  checkClientContacts,
   createClient,
   getClients,
   getClientById,

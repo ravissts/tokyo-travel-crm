@@ -18,6 +18,7 @@ const {
 
 const {
   createClient,
+  checkClientContacts,
   getClients,
   getClientById,
   updateClient,
@@ -75,6 +76,7 @@ router.get("/public/:clientCode", getPublicClientReport);
 router.use(protect, authorizeRoles("ADMIN"));
 
 router.get("/", getClients);
+router.post("/check-contacts", checkClientContacts);
 router.post("/", createClient);
 
 router.get("/:id/report", getClientReport);

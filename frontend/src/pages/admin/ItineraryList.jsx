@@ -29,7 +29,30 @@ const firstPhoto = (day) => [
   ...(day.images ?? []), day.coverImage, ...(day.galleryImages ?? []).map((image) => image?.url),
 ].find((url) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url));
 
-function ItineraryDaysTable({ onDayDeleted }) {
+export async function loadItineraryDays() {
+  const first = await getItineraries({ page: 1, limit: 100 });
+  const records = [...(first.data ?? [])];
+  for (let page = 2; page <= first.totalPages; page++) {
+    const result = await getItineraries({ page, limit: 100 });
+    records.push(...(result.data ?? []));
+  }
+  return records;
+}
+
+export const countItinerariesOnPage = (rows, offset, entries) =>
+  new Set(rows.slice(offset, offset + entries).map((row) => row.itineraryId)).size;
+
+export const itineraryRows = (records) => records.flatMap((itinerary) => {
+  const days = itinerary.days ?? [];
+  const common = { itineraryId: itinerary._id, version: itinerary.__v, packageName: itinerary.itineraryName ?? itinerary.title ?? "" };
+  if (!days.length) return [{ ...common, id: itinerary._id + ":empty", index: null, name: "No days", day: null }];
+  return days.map((day, index) => ({
+    ...common, id: itinerary._id + ":" + index, index,
+    name: day.dayTitle ?? day.title ?? "", day: day.dayNumber ?? index + 1, photo: firstPhoto(day),
+  }));
+});
+
+function ItineraryDaysTable({ onDayDeleted, onPageCountChange }) {
   const [records, setRecords] = useState([]);
   const [loadedRevision, setLoadedRevision] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -43,7 +66,7 @@ function ItineraryDaysTable({ onDayDeleted }) {
 
   useEffect(() => {
     let active = true;
-    getItineraries().then(({ data }) => {
+    loadItineraryDays().then((data) => {
       if (!active) return;
       setRecords(data ?? []);
       setLoadError("");
@@ -56,19 +79,10 @@ function ItineraryDaysTable({ onDayDeleted }) {
     return () => { active = false; };
   }, [retry]);
 
-  const rows = records.flatMap((itinerary) => (itinerary.days ?? []).map((day, index) => ({
-    id: itinerary._id + ":" + index,
-    itineraryId: itinerary._id,
-    version: itinerary.__v,
-    index,
-    name: day.dayTitle ?? day.title ?? "",
-    day: day.dayNumber ?? index + 1,
-    photo: firstPhoto(day),
-    packageName: itinerary.itineraryName ?? itinerary.title ?? "",
-  })));
+  const rows = itineraryRows(records);
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = rows.filter((row) => {
-    const value = [row.name, dayText(row.day), row.packageName].join(" ").toLowerCase();
+    const value = [row.name, row.day == null ? "" : dayText(row.day), row.packageName].join(" ").toLowerCase();
     return terms.every((term) => value.includes(term));
   }).sort((a, b) => {
     const comparison = dayCollator.compare(String(a[sort.key] ?? ""), String(b[sort.key] ?? ""));
@@ -77,6 +91,11 @@ function ItineraryDaysTable({ onDayDeleted }) {
   const pages = Math.max(1, Math.ceil(filtered.length / entries));
   const currentPage = Math.min(page, pages);
   const offset = (currentPage - 1) * entries;
+  const pageItineraryCount = countItinerariesOnPage(filtered, offset, entries);
+
+  useEffect(() => {
+    onPageCountChange(loadedRevision === retry && !loadError ? pageItineraryCount : null);
+  }, [onPageCountChange, loadedRevision, retry, loadError, pageItineraryCount]);
 
   const removeDay = async (row) => {
     if (deleting || !window.confirm("Delete " + dayText(row.day) + " from " + (row.packageName || "this itinerary") + "?")) return;
@@ -142,19 +161,20 @@ function ItineraryDaysTable({ onDayDeleted }) {
               <tbody>
                 {filtered.slice(offset, offset + entries).map((row) => {
                   const parent = "/admin/itineraries/" + encodeURIComponent(row.itineraryId);
-                  const selectedDay = { position: row.index + 1, version: row.version };
+                  const selectedDay = row.index == null ? undefined : { position: row.index + 1, version: row.version };
+                  const label = selectedDay ? dayText(row.day) + " in " + row.packageName : row.packageName;
                   return (
                     <tr key={row.id} className="odd:bg-[#f6f6f6] even:bg-white">
                       <td className={dayCell + " min-w-56"}>{row.name || "—"}</td>
-                      <td className={dayCell + " whitespace-nowrap"}>{dayText(row.day)}</td>
+                      <td className={dayCell + " whitespace-nowrap"}>{row.day == null ? "—" : dayText(row.day)}</td>
                       <td className={dayCell}>{row.photo ? <img loading="lazy" src={row.photo} alt="" className="size-10 object-cover" /> : "—"}</td>
                       <td className={dayCell + " min-w-40"}>{row.packageName || "—"}</td>
                       <td className={dayCell}><Link to={parent + "/edit"} state={{ selectedDay }} className={dayAction}
-                        aria-label={"Edit " + dayText(row.day) + " in " + row.packageName}>Edit</Link></td>
-                      <td className={dayCell}><button type="button" className={dayAction + " text-red-700"} onClick={() => removeDay(row)} disabled={Boolean(deleting)}
-                        aria-label={"Delete " + dayText(row.day) + " in " + row.packageName}>{deleting === row.id ? "Deleting..." : "Delete"}</button></td>
+                        aria-label={"Edit " + label}>Edit</Link></td>
+                      <td className={dayCell}>{selectedDay ? <button type="button" className={dayAction + " text-red-700"} onClick={() => removeDay(row)} disabled={Boolean(deleting)}
+                        aria-label={"Delete " + label}>{deleting === row.id ? "Deleting..." : "Delete"}</button> : "—"}</td>
                       <td className={dayCell}><Link to={parent} state={{ selectedDay }} className={dayAction}
-                        aria-label={"View " + dayText(row.day) + " in " + row.packageName}>View</Link></td>
+                        aria-label={"View " + label}>View</Link></td>
                     </tr>
                   );
                 })}
@@ -179,15 +199,15 @@ function ItineraryDaysTable({ onDayDeleted }) {
 
 function ItineraryList() {
   const navigate = useNavigate();
-  const [totalRecords, setTotalRecords] = useState(0);
-  const [itineraryCount, setItineraryCount] = useState(0);
+  const [totalRecords, setTotalRecords] = useState(null);
+  const [itineraryCount, setItineraryCount] = useState(null);
 
   const fetchItineraries = useCallback(async () => {
     try {
       const response = await getItineraries({ page: 1, limit: 5 });
-      setTotalRecords(response.total ?? 0);
-      setItineraryCount(response.data?.length ?? 0);
+      setTotalRecords(response.total ?? null);
     } catch (error) {
+      setTotalRecords(null);
       console.error("Itinerary count fetch error:", error);
     }
   }, []);
@@ -235,7 +255,7 @@ function ItineraryList() {
                   </p>
 
                   <p className="mt-2! text-3xl font-bold text-[#063d54]">
-                    {totalRecords}
+                    {totalRecords ?? "—"}
                   </p>
                 </div>
 
@@ -249,11 +269,11 @@ function ItineraryList() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-slate-600">
-                    Showing on This Page
+                    Itineraries on This Page
                   </p>
 
                   <p className="mt-2! text-3xl font-bold text-[#063d54]">
-                    {itineraryCount}
+                    {itineraryCount ?? "—"}
                   </p>
                 </div>
 
@@ -264,7 +284,7 @@ function ItineraryList() {
             </div>
           </div>
 
-          <ItineraryDaysTable onDayDeleted={fetchItineraries} />
+          <ItineraryDaysTable onDayDeleted={fetchItineraries} onPageCountChange={setItineraryCount} />
         </main>
       </div>
     </div>

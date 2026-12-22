@@ -1,160 +1,28 @@
 
 const Itinerary = require("../models/Itinerary");
-const ItineraryCounter = require("../models/ItineraryCounter");
+const { buildItinerary, uploadImages, cleanupUploads } = require("../utils/itineraryContent");
 
 // CREATE ITINERARY
 const createItinerary = async (req, res) => {
+  const uploaded = [];
   try {
-    const {
-      title,
-      client,
-      assignedAgent,
-      tourType,
-      destinations,
-      startDate,
-      endDate,
-      travelers,
-      overview,
-      highlights,
-      coverImage,
-      gallery,
-    } = req.body;
-
-    // Validate required fields
-    if (
-      !title ||
-      !client ||
-      !assignedAgent ||
-      !tourType ||
-      !startDate ||
-      !endDate
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide all required fields",
-      });
-    }
-
-    // Validate travel dates
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    if (
-      isNaN(start.getTime()) ||
-      isNaN(end.getTime()) ||
-      end < start
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide valid travel dates",
-      });
-    }
-
-    // Calculate total days and nights
-    const startUTC = Date.UTC(
-      start.getUTCFullYear(),
-      start.getUTCMonth(),
-      start.getUTCDate()
-    );
-
-    const endUTC = Date.UTC(
-      end.getUTCFullYear(),
-      end.getUTCMonth(),
-      end.getUTCDate()
-    );
-
-    const totalNights = Math.round(
-      (endUTC - startUTC) / (1000 * 60 * 60 * 24)
-    );
-
-    const totalDays = totalNights + 1;
-
-    // Validate travelers
-    const adults = Number(travelers?.adults || 0);
-    const children = Number(travelers?.children || 0);
-    const infants = Number(travelers?.infants || 0);
-
-    if (
-      adults < 0 ||
-      children < 0 ||
-      infants < 0 ||
-      !Number.isInteger(adults) ||
-      !Number.isInteger(children) ||
-      !Number.isInteger(infants)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Traveler counts must be non-negative whole numbers",
-      });
-    }
-
-    // Generate unique itinerary ID
-    const itineraryId =
-      await ItineraryCounter.generateItineraryId();
-
-    // Generate itinerary days automatically
-    const days = [];
-
-    for (let i = 0; i < totalDays; i++) {
-      const date = new Date(start);
-
-      date.setUTCDate(date.getUTCDate() + i);
-
-      days.push({
-        dayNumber: i + 1,
-        date,
-        dayTitle: `Day ${i + 1}`,
-        dayType: "REGULAR",
-        activities: [],
-      });
-    }
-
-    // Create itinerary
-    const itinerary = await Itinerary.create({
-      itineraryId,
-      title,
-      client,
-      assignedAgent,
-      tourType,
-      destinations,
-      startDate,
-      endDate,
-      totalDays,
-      totalNights,
-
-      travelers: {
-        adults,
-        children,
-        infants,
-        totalTravelers: adults + children + infants,
-      },
-
-      overview,
-      highlights,
-      coverImage,
-      gallery,
-      days,
-
-      status: "DRAFT",
-      createdBy: req.user?._id || req.user?.id,
-    });
-
-    const populatedItinerary = await Itinerary.findById(itinerary._id);
+    const { content } = buildItinerary(req.body ?? {});
+    const itinerary = new Itinerary(content);
+    await itinerary.validate();
+    await uploadImages(req.files ?? [], itinerary, uploaded);
+    await itinerary.save();
 
     return res.status(201).json({
       success: true,
       message: "Itinerary created successfully",
-      data: populatedItinerary,
+      data: itinerary,
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    await cleanupUploads(uploaded);
+    const status = error.status || (error instanceof SyntaxError || error.name === "ValidationError" ? 400 : 500);
+    return res.status(status).json({ success: false, message: error.message });
   }
 };
-
-
 
 
 // GET ALL ITINERARIES WITH SEARCH, FILTER & PAGINATION
@@ -213,7 +81,7 @@ const getAllItineraries = async (req, res) => {
 
     // Fetch itineraries
     const itineraries = await Itinerary.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(itemsPerPage);
 
@@ -260,12 +128,16 @@ const getItineraryById = async (req, res) => {
   }
 };
 
-// // UPDATE ITINERARY
+// UPDATE ITINERARY
 const updateItinerary = async (req, res) => {
+  const uploaded = [];
   try {
     const { id } = req.params;
-
-    const itinerary = await Itinerary.findById(id);
+    const body = req.body ?? {};
+    if (!Number.isSafeInteger(body.__v) || body.__v < 0) {
+      return res.status(400).json({ success: false, message: "A valid itinerary version is required." });
+    }
+    const itinerary = await Itinerary.findById(id).lean();
 
     if (!itinerary) {
       return res.status(404).json({
@@ -274,17 +146,25 @@ const updateItinerary = async (req, res) => {
       });
     }
 
-    const updatedItinerary = await Itinerary.findByIdAndUpdate(
-      id,
-      {
-        ...req.body,
-        updatedBy: req.user?._id || req.user?.id,
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
+    if (itinerary.__v !== body.__v) {
+      return res.status(409).json({ success: false, message: "This itinerary changed. Reload it before saving again." });
+    }
+
+    const { content } = buildItinerary(body, itinerary);
+    const draft = new Itinerary(content);
+    await draft.validate();
+    await uploadImages(req.files ?? [], draft, uploaded);
+    const fields = draft.toObject();
+    delete fields._id;
+    const updatedItinerary = await Itinerary.findOneAndUpdate(
+      { _id: id, __v: body.__v },
+      { $set: fields, $inc: { __v: 1 } },
+      { new: true, runValidators: true }
     );
+    if (!updatedItinerary) {
+      await cleanupUploads(uploaded);
+      return res.status(409).json({ success: false, message: "This itinerary changed. Reload it before saving again." });
+    }
 
     return res.status(200).json({
       success: true,
@@ -292,7 +172,9 @@ const updateItinerary = async (req, res) => {
       data: updatedItinerary,
     });
   } catch (error) {
-    return res.status(500).json({
+    await cleanupUploads(uploaded);
+    const status = error.status || (error instanceof SyntaxError || error.name === "ValidationError" || error.name === "CastError" ? 400 : 500);
+    return res.status(status).json({
       success: false,
       message: error.message,
     });

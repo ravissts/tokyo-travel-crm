@@ -15,6 +15,8 @@ import { mealTypes } from "./itinerary/ItineraryDayCard";
 import { buttonClass, cardClass, Field, isImageUrl, maxImageFiles, primaryClass, RichDescription } from "./itinerary/ItineraryFields";
 
 const packageFields = [["inclusions", "Inclusions"], ["exclusions", "Exclusions"], ["importantPoints", "Important Points"]];
+export const assignedPackageDetails = (record) => record.customPackageDetails ??
+  (packageFields.some(([field]) => record[field]) ? record : undefined);
 
 const dateText = (value) => value?.slice(0, 10) ?? "";
 const dayMs = 86_400_000;
@@ -262,7 +264,7 @@ export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmen
         )}
         {clientId && assignmentId && <ItineraryFlights flights={saved.arrivalDeparture ?? []}
           onSave={(arrivalDeparture) => saveAssignedSection({ arrivalDeparture })} />}
-        {clientId && assignmentId && <PackageDetails customDetails={saved.customPackageDetails} saving={saving}
+        {clientId && assignmentId && <PackageDetails customDetails={assignedPackageDetails(saved)} saving={saving}
           onSaveAssigned={(customPackageDetails) => saveAssignedSection({ customPackageDetails })} />}
         {editPackageDetails && <section key={"package-" + revision} aria-labelledby="itinerary-package-details" className={cardClass + " grid gap-5"} inert={saving ? true : undefined}>
           <h2 id="itinerary-package-details" className="text-lg font-semibold text-[#073F52]">Package Details</h2>

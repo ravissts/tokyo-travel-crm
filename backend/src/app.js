@@ -11,6 +11,7 @@ const hotelRoutes = require("./routes/hotelRoutes");
 const mealPlanRoutes = require("./routes/mealPlanRoutes");
 const transportationRoutes = require("./routes/transportationRoutes");
 const voucherRoutes = require("./routes/voucherRoutes");
+const packageDetailsRoutes = require("./routes/packageDetailsRoutes");
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use("/api/itineraries", itineraryRoutes);
 app.use("/api/hotels", hotelRoutes);
 app.use("/api/meal-plans", mealPlanRoutes);
 app.use("/api/transportations", transportationRoutes);
+app.use("/api/package-details", packageDetailsRoutes);
 
 const apiHealth = (req, res) => {
   res.status(200).json({

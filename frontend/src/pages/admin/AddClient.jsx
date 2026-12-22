@@ -5,7 +5,20 @@ import { ArrowLeft, Save } from "lucide-react";
 
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
-import { createClient } from "../../services/clientService";
+import { checkClientContacts, createClient } from "../../services/clientService";
+
+export function invalidClientFields(form, formData) {
+  const fields = [
+    ["fullName", "Full Name"], ["email", "Email Address"], ["mobileNumber", "Mobile Number"],
+    ["numberOfAdults", "Number of Adults"], ["numberOfChildren", "Number of Children"],
+    ["numberOfInfants", "Number of Infants"],
+  ];
+  return fields.filter(([name]) => {
+    const input = form.elements.namedItem(name);
+    return !input.checkValidity() || (name === "fullName" && !formData.fullName.trim()) ||
+      (name === "mobileNumber" && !formData.mobileNumber.replace(/\D/g, ""));
+  }).map(([, label]) => label);
+}
 
 function AddClient() {
   const navigate = useNavigate();
@@ -59,7 +72,15 @@ function AddClient() {
   // Create Client
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (emailError || mobileError) return;
+    const invalid = invalidClientFields(e.currentTarget, formData);
+    if (invalid.length) {
+      alert("Please correct the following fields:\n- " + invalid.join("\n- "));
+      return;
+    }
+    if (emailError || mobileError) {
+      alert([emailError, mobileError].filter(Boolean).join("\n"));
+      return;
+    }
 
     const adminId = currentUser?.id || currentUser?._id;
 
@@ -82,6 +103,7 @@ function AddClient() {
     try {
       setLoading(true);
 
+      await checkClientContacts({ email, mobileNumber: formData.mobileNumber });
       const response = await createClient(clientData);
 
       alert(response.message || "Client created successfully!");
@@ -91,6 +113,7 @@ function AddClient() {
       const errors = error.response?.data?.errors;
       if (error.response?.status === 409 && (errors?.email || errors?.mobileNumber)) {
         setDuplicateContacts({ email, mobileDigits, errors });
+        alert([errors.email, errors.mobileNumber].filter(Boolean).join("\n"));
         return;
       }
 
@@ -141,7 +164,7 @@ function AddClient() {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="grid min-w-0 gap-4 sm:gap-5">
+          <form noValidate onSubmit={handleSubmit} className="grid min-w-0 gap-4 sm:gap-5">
             {/* Personal Information */}
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4! shadow-sm sm:p-6!">
               <div className="mb-4! border-b border-slate-200 pb-3! sm:mb-5! sm:pb-4!">
