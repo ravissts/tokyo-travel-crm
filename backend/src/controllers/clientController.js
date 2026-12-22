@@ -5,6 +5,8 @@ const User = require("../models/User");
 const cloudinary = require("../config/cloudinary");
 const { isObjectIdOrHexString } = require("mongoose");
 const { assignmentSummaries, withAssignmentTransaction, applyAssignments } = require("./clientItineraryController");
+const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
+const { isValidEmailAddress } = require("../utils/emailAddress");
 
 // ======================================
 // CREATE CLIENT
@@ -13,6 +15,7 @@ const { assignmentSummaries, withAssignmentTransaction, applyAssignments } = req
 const duplicateContactMessages = {
   email: "A client with this email address already exists.",
   mobileNumber: "A client with this mobile number already exists.",
+  alternateNumber: "A client with this alternate mobile number already exists.",
 };
 
 const duplicateClientResponse = (res, fields) => res.status(409).json({
@@ -26,28 +29,45 @@ const normalizeContacts = (email, mobile) => ({
   mobileNumber: ["number", "string"].includes(typeof mobile) ? String(mobile).trim() : "",
 });
 
-const findDuplicateContacts = async (email, mobileDigits, session) => {
+const phoneDigits = (field) => ({ $reduce: {
+  input: { $regexFindAll: { input: { $toString: { $ifNull: [field, ""] } }, regex: "[0-9]+" } },
+  initialValue: "", in: { $concat: ["$$value", "$$this.match"] },
+} });
+
+const findDuplicateContacts = async ({ email, mobileNumber, alternateNumber }, session, clientId) => {
+  const matchesPhone = (number) => ({ $in: [number, [phoneDigits("$mobileNumber"), phoneDigits("$alternateNumber")]] });
+  const checks = {};
+  if (email) checks.email = { $eq: [{ $toLower: { $trim: { input: { $ifNull: ["$email", ""] } } } }, { $literal: email }] };
+  if (mobileNumber) checks.mobileNumber = matchesPhone(mobileNumber);
+  if (alternateNumber) checks.alternateNumber = matchesPhone(alternateNumber);
+  const fields = Object.keys(checks);
+  if (!fields.length) return [];
   const query = Client.aggregate([
-    { $project: {
-      email: { $eq: [{ $toLower: { $trim: { input: { $ifNull: ["$email", ""] } } } }, { $literal: email }] },
-      mobileNumber: { $eq: [{ $reduce: {
-        input: { $regexFindAll: { input: { $toString: { $ifNull: ["$mobileNumber", ""] } }, regex: "[0-9]+" } },
-        initialValue: "", in: { $concat: ["$$value", "$$this.match"] },
-      } }, mobileDigits] },
-    } },
-    { $match: { $or: [{ email: true }, { mobileNumber: true }] } },
-    { $group: { _id: null, email: { $max: "$email" }, mobileNumber: { $max: "$mobileNumber" } } },
+    { $project: checks },
+    ...(clientId ? [{ $match: { _id: { $ne: clientId } } }] : []),
+    { $match: { $or: fields.map((field) => ({ [field]: true })) } },
+    { $group: { _id: null, ...Object.fromEntries(fields.map((field) => [field, { $max: "$" + field }])) } },
   ]);
   const [duplicates] = await (session ? query.session(session) : query);
-  return duplicates ? Object.keys(duplicateContactMessages).filter((field) => duplicates[field]) : [];
+  return duplicates ? fields.filter((field) => duplicates[field]) : [];
 };
+
+const alternateMatchesMobile = (mobile, alternate) => Boolean(alternate &&
+  String(mobile ?? "").replace(/\D/g, "") === String(alternate).replace(/\D/g, ""));
+
+const repeatedClientPhoneMessage = "Mobile Number and Alternate Number must be different.";
+const invalidClientEmailMessage = "Enter a valid email address.";
 
 const checkClientContacts = async (req, res) => {
   const { email, mobileNumber } = normalizeContacts(req.body?.email, req.body?.mobileNumber);
-  const mobileDigits = mobileNumber.replace(/\D/g, "");
-  if (!email || !mobileDigits) return res.status(400).json({ success: false, message: "Provide an email and mobile number." });
+  const alternateNumber = req.body?.alternateNumber;
+  if (!isValidPhoneNumber(req.body?.mobileNumber, true)) return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
+  if (!isValidEmailAddress(email, true)) return res.status(400).json({ success: false, message: invalidClientEmailMessage });
+  if (!isValidPhoneNumber(alternateNumber)) return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
+  const alternate = String(alternateNumber ?? "").trim();
+  if (alternateMatchesMobile(mobileNumber, alternate)) return res.status(400).json({ success: false, message: repeatedClientPhoneMessage });
   try {
-    const fields = await findDuplicateContacts(email, mobileDigits);
+    const fields = await findDuplicateContacts({ email, mobileNumber, alternateNumber: alternate });
     if (fields.length) return duplicateClientResponse(res, fields);
     return res.json({ success: true });
   } catch (error) {
@@ -75,13 +95,22 @@ const createClient = async (req, res) => {
     } = req.body;
 
     const { email, mobileNumber } = normalizeContacts(submittedEmail, submittedMobile);
-    const mobileDigits = mobileNumber.replace(/\D/g, "");
+    const alternate = alternateNumber == null ? alternateNumber : String(alternateNumber).trim();
+
+    if (!isValidPhoneNumber(submittedMobile, true)) {
+      return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
+    }
+    if (!isValidPhoneNumber(alternateNumber)) {
+      return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
+    }
+    if (!isValidEmailAddress(email, true)) return res.status(400).json({ success: false, message: invalidClientEmailMessage });
+    if (alternateMatchesMobile(mobileNumber, alternate)) {
+      return res.status(400).json({ success: false, message: repeatedClientPhoneMessage });
+    }
 
     // Required field validation
     if (
       typeof fullName !== "string" || !fullName.trim() ||
-      !/^[^\s@]+@[^\s@]+$/.test(email) ||
-      !mobileDigits ||
       [numberOfAdults, numberOfChildren, numberOfInfants].some((value) =>
         !["string", "number"].includes(typeof value) || String(value).trim() === "" ||
         !Number.isInteger(Number(value)) || Number(value) < 0) ||
@@ -111,7 +140,7 @@ const createClient = async (req, res) => {
         { returnDocument: "after", upsert: true, session }
       );
 
-      const fields = await findDuplicateContacts(email, mobileDigits, session);
+      const fields = await findDuplicateContacts({ email, mobileNumber, alternateNumber: alternate }, session);
       if (fields.length) {
         throw Object.assign(new Error("Duplicate client contact details"), { duplicateContactFields: fields });
       }
@@ -121,7 +150,7 @@ const createClient = async (req, res) => {
         fullName,
         email,
         mobileNumber,
-        alternateNumber,
+        alternateNumber: alternate,
         address,
         city,
         numberOfAdults,
@@ -338,6 +367,16 @@ const updateClient = async (req, res) => {
       removeHeroImage,
     } = req.body;
 
+    if (mobileNumber !== undefined && !isValidPhoneNumber(mobileNumber, true)) {
+      return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
+    }
+    if (alternateNumber !== undefined && !isValidPhoneNumber(alternateNumber)) {
+      return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
+    }
+    if (email !== undefined && !isValidEmailAddress(email, true)) {
+      return res.status(400).json({ success: false, message: invalidClientEmailMessage });
+    }
+
     if (removeHeroImage !== undefined && removeHeroImage !== true) {
       return res.status(400).json({ success: false, message: "Invalid hero image removal request." });
     }
@@ -369,11 +408,17 @@ const updateClient = async (req, res) => {
     }
 
     // Update only allowed fields
+    const normalized = normalizeContacts(email, mobileNumber);
+    const contacts = {
+      email: email === undefined ? undefined : normalized.email,
+      mobileNumber: mobileNumber === undefined ? undefined : normalized.mobileNumber,
+      alternateNumber: alternateNumber == null ? alternateNumber : String(alternateNumber).trim(),
+    };
+    const updatesContacts = Object.values(contacts).some((value) => value !== undefined);
+    const changesAssignments = Boolean(add.length || remove.length);
     const updates = {
       fullName,
-      email,
-      mobileNumber,
-      alternateNumber,
+      ...contacts,
       address,
       city,
       numberOfAdults,
@@ -387,10 +432,25 @@ const updateClient = async (req, res) => {
 
     const filter = { _id: req.params.id, isDeleted: false };
     const save = async (session) => {
+      if (updatesContacts) {
+        // Serialize contact writes with other updates and client creation.
+        await ClientCounter.findOneAndUpdate(
+          { name: "client" }, { $inc: { contactRevision: 1 } }, { upsert: true, session }
+        );
+      }
       const query = Client.findOne(filter).session(session ?? null);
       if (heroFiles.length || removeHeroImage) query.select("+heroImageUrl +heroImageUrls");
       const client = await query;
       if (!client) throw Object.assign(new Error("Client not found"), { status: 404 });
+      if (updatesContacts) {
+        const primary = contacts.mobileNumber ?? client.mobileNumber;
+        const alternate = contacts.alternateNumber === undefined ? client.alternateNumber : contacts.alternateNumber;
+        if ((contacts.mobileNumber !== undefined || contacts.alternateNumber !== undefined) && alternateMatchesMobile(primary, alternate)) {
+          throw Object.assign(new Error(repeatedClientPhoneMessage), { status: 400 });
+        }
+        const duplicates = await findDuplicateContacts(contacts, session, client._id);
+        if (duplicates.length) throw Object.assign(new Error("Duplicate client contact details"), { duplicateContactFields: duplicates });
+      }
       for (const [key, value] of Object.entries(updates)) {
         if (value !== undefined) client[key] = value;
       }
@@ -412,7 +472,7 @@ const updateClient = async (req, res) => {
         client.heroImageUrl = undefined;
       }
       await client.save(session ? { session } : undefined);
-      if (session) {
+      if (changesAssignments) {
         await applyAssignments(client, add, remove, session);
         const retired = new Set([...add, ...remove]);
         client.itineraries = client.itineraries.filter((id) => !retired.has(String(id)));
@@ -420,7 +480,8 @@ const updateClient = async (req, res) => {
       return client;
     };
 
-    const client = add.length || remove.length ? await withAssignmentTransaction(save) : await save();
+    const client = changesAssignments ? await withAssignmentTransaction(save) :
+      updatesContacts ? await Client.db.transaction(save) : await save();
     saved = true;
 
     res.status(200).json({
@@ -436,6 +497,7 @@ const updateClient = async (req, res) => {
       }
     }
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    if (error.duplicateContactFields) return duplicateClientResponse(res, error.duplicateContactFields);
     if (error.code === 11000) return res.status(409).json({ success: false, message: "This itinerary is already assigned to the client." });
     if (error.name === "DocumentNotFoundError" || error.name === "VersionError") {
       return res.status(409).json({ success: false, message: "This client changed while saving. Reload the client and try again." });

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { createTransportation } from "../../services/transportationService";
+import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 
 export const transportationTypes = ["Flight", "Transfer", "Train", "Bus", "Ferry"];
 export const bookingStatuses = { PENDING: "Pending", CONFIRMED: "Confirmed", CANCELLED: "Cancelled" };
@@ -112,7 +114,8 @@ function TransportationField({ field, value, onChange }) {
       ) : multiline ? (
         <textarea id={id} value={value} onChange={onChange} rows={3} placeholder={kind === "names" ? "Enter one passenger name per line" : undefined} className={inputClass} />
       ) : (
-        <input id={id} value={value} onChange={onChange} required={required} className={inputClass}
+        <input id={id} value={value} required={required} className={inputClass}
+          {...(kind === "tel" ? phoneInputProps(onChange) : { onChange })}
           type={numeric ? "number" : kind === "zone" ? "text" : kind}
           min={numeric ? 0 : undefined} step={kind === "decimal" ? "any" : numeric ? "1" : undefined}
           list={kind === "zone" ? "transportation-time-zones" : undefined}
@@ -123,7 +126,7 @@ function TransportationField({ field, value, onChange }) {
 }
 
 export function TransportationForm({ transportation, onSave }) {
-  const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const [type, setType] = useState(transportation?.type ?? "Flight");
   const [drafts, setDrafts] = useState(() => {
     if (!transportation) return {};
@@ -168,6 +171,11 @@ export function TransportationForm({ transportation, onSave }) {
     event.preventDefault();
     setError("");
 
+    if (type === "Transfer" && !isValidPhoneNumber(draft.driverContactNumber)) {
+      setError("Driver Contact Number: " + phoneNumberMessage);
+      return;
+    }
+
     const details = {};
     for (const [name, , kind] of fields) {
       const value = draft[name] ?? "";
@@ -196,10 +204,8 @@ export function TransportationForm({ transportation, onSave }) {
 
     try {
       setSaving(true);
-      const response = await onSave(body);
-      navigate(transportationPath + "/" + response.transportation._id, {
-        state: { message: transportation ? "Transportation updated." : "Transportation created." },
-      });
+      await onSave(body);
+      finishSave(transportationPath, transportation ? "Transportation updated." : "Transportation created.");
     } catch (err) {
       setError(err.response?.data?.message || "Failed to save transportation. Please try again.");
     } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import formatRichText from "../utils/formatRichText";
 
 import heroPhotoOne from "../assets/images/1.jfif?url";
@@ -12,6 +12,7 @@ import ItineraryDay from "../components/ItineraryDay";
 import StaySection from "../components/StaySection";
 import ArrivalDeparture from "../components/ArrivalDeparture";
 import PackageDetails from "../components/PackageDetails";
+import ItineraryPrintDetails from "../components/ItineraryPrintDetails";
 
 const tripDateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
@@ -23,11 +24,28 @@ const tripDateFormatter = new Intl.DateTimeFormat("en-IN", {
 const heroImageUrls = [heroPhotoOne, heroPhotoTwo, heroPhotoThree];
 
 function loadPrintImages() {
-  const images = Array.from(document.querySelectorAll("main img")).filter(
+  const images = Array.from(document.querySelectorAll("#root img")).filter(
     (image) => !image.closest(".print\\:hidden")
   );
   for (const image of images) image.loading = "eager";
   return images;
+}
+
+function waitForPrintImage(image) {
+  if (image.complete) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const finish = () => {
+      image.removeEventListener("load", finish);
+      image.removeEventListener("error", finish);
+      window.clearTimeout(timeout);
+      resolve();
+    };
+    const timeout = window.setTimeout(finish, 10000);
+    image.addEventListener("load", finish, { once: true });
+    image.addEventListener("error", finish, { once: true });
+    if (image.complete) finish();
+  });
 }
 
 function JourneyHero({ client, destination, tripDates }) {
@@ -61,7 +79,7 @@ function JourneyHero({ client, destination, tripDates }) {
       aria-labelledby="journey-heading"
       className="relative isolate overflow-hidden bg-[#063d54] bg-[radial-gradient(ellipse_at_top_right,#396270,transparent_65%)] text-white"
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 print:hidden">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         {images.map((url, index) => (
           <img
             key={url}
@@ -69,7 +87,7 @@ function JourneyHero({ client, destination, tripDates }) {
             alt=""
             decoding="async"
             onError={() => setFailedUrls((failed) => new Set(failed).add(url))}
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 motion-reduce:transition-none ${index === activeSlide ? "opacity-100" : "opacity-0"}`}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 motion-reduce:transition-none ${index === activeSlide ? "opacity-100" : "opacity-0"} ${index === 0 ? "print:opacity-100! print:transition-none" : "print:hidden"}`}
           />
         ))}
         <div className="absolute inset-0 bg-linear-to-r from-travel-navy/75 via-travel-navy/45 to-travel-navy/25 lg:from-travel-navy/65 lg:via-travel-navy/35 lg:to-travel-navy/10" />
@@ -145,30 +163,39 @@ function ItineraryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const preparingPrint = useRef(false);
+  const clientCode = decodeURIComponent(
+    window.location.pathname.split("/").filter(Boolean).at(-1) || ""
+  );
 
   useEffect(() => {
     window.addEventListener("beforeprint", loadPrintImages);
     return () => window.removeEventListener("beforeprint", loadPrintImages);
   }, []);
 
-  const handleDownloadPDF = async () => {
+  const handleDownloadPDF = useCallback(async () => {
     if (preparingPrint.current) return;
     preparingPrint.current = true;
+    const title = document.title;
 
     try {
       await Promise.allSettled([
         document.fonts.ready,
-        ...loadPrintImages().map((image) => image.decode()),
+        ...loadPrintImages().map(waitForPrintImage),
       ]);
+      // Browser-generated print headers use the document title.
+      document.title = "Tokio Travel Bureau";
       window.print();
     } finally {
+      document.title = title;
       preparingPrint.current = false;
     }
-  };
+  }, []);
 
-  const clientCode = decodeURIComponent(
-    window.location.pathname.split("/").filter(Boolean).at(-1) || ""
-  );
+  useEffect(() => {
+    if (!clientData || window.location.hash !== "#print-itinerary") return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    void handleDownloadPDF();
+  }, [clientData, handleDownloadPDF]);
 
   useEffect(() => {
     const loadItinerary = async () => {
@@ -468,6 +495,7 @@ function ItineraryPage() {
             </div>
           </div>
         )}
+        {client && <ItineraryPrintDetails client={client} itineraries={itineraries} />}
       </main>
     </div>
   );

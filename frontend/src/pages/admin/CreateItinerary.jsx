@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 
 import AdminHeader from "../../components/layout/AdminHeader";
@@ -7,6 +7,7 @@ import AdminSidebar from "../../components/layout/AdminSidebar";
 import PackageDetails from "./PackageDetails";
 import { createItinerary, getItineraryById, updateItinerary } from "../../services/itineraryService";
 import { getClientItinerary, updateClientItinerary } from "../../services/clientService";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 import ItineraryAccommodation from "./itinerary/ItineraryAccommodation";
 import ItineraryFlights from "./itinerary/ItineraryFlights";
 import ItineraryGeneralFields from "./itinerary/ItineraryGeneralFields";
@@ -72,6 +73,20 @@ const hydrate = (record, inferDateRange) => ({
   })),
 });
 
+function changesOnlyFocusedDay(form, saved, focusedDay) {
+  const { days, ...fields } = form;
+  const { days: savedDays, ...savedFields } = hydrate(saved);
+  // The day table also opens the full editor. Stay only for edits to the selected day itself.
+  if (days.length !== savedDays.length || days.some((day, index) => day.previousDayNumber !== index + 1) ||
+      JSON.stringify(fields) !== JSON.stringify(savedFields)) return false;
+
+  const changedDays = days.flatMap(({ key, files, ...day }, index) => {
+    const { key: savedKey, ...savedDay } = savedDays[index];
+    return files?.length || JSON.stringify(day) !== JSON.stringify(savedDay) ? [index + 1] : [];
+  });
+  return changedDays.length === 1 && changedDays[0] === focusedDay;
+}
+
 const requestBody = (form, saved, fileCount, versionField, includePackageDetails, showDateRange, hotelNights) => {
   const { itineraryName, destination, tourDescription } = form;
   const fields = { itineraryName: itineraryName.trim(), destination: destination.trim(), tourDescription };
@@ -104,7 +119,7 @@ const requestBody = (form, saved, fileCount, versionField, includePackageDetails
 
 export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmentId, includePackageDetails = true,
   showDateRange = Boolean(clientId && initial?.startDate), showAccommodation = false, onSaved }) {
-  const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const [saved, setSaved] = useState(initial);
   const [revision, setRevision] = useState(0);
   const [form, setForm] = useState(() => hydrate(initial, showAccommodation));
@@ -217,17 +232,25 @@ export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmen
       const selectedNights = showAccommodation && hotelNights.length ? hotelNights.filter(({ hotelId }) => hotelId) : undefined;
       const body = requestBody({ ...form, days }, saved, fileCount, clientId ? "revision" : "__v", editPackageDetails,
         showDateRange, selectedNights);
-      const { data } = clientId ? await updateClientItinerary(clientId, assignmentId, body) :
+      const response = clientId ? await updateClientItinerary(clientId, assignmentId, body) :
         saved ? await updateItinerary(saved._id, body) : await createItinerary(body);
+      const { data } = response;
+      if (response.success !== true || !data) {
+        setError(response.message || "Unable to save the itinerary.");
+        return;
+      }
       const confirmation = saved ? "Itinerary updated." : "Itinerary created.";
-      if (saved) {
+      if (clientId && assignmentId) {
+        onSaved?.(data);
+        finishSave(`/admin/clients/${encodeURIComponent(clientId)}#assigned-itinerary-${encodeURIComponent(assignmentId)}`, confirmation);
+      } else if (focusedDay && changesOnlyFocusedDay(form, saved, focusedDay)) {
         setSaved(data);
         setForm(hydrate(data));
         setRevision((value) => value + 1);
         setMessage(confirmation);
         onSaved?.(data);
       } else {
-        navigate("/admin/itineraries/" + data._id + "/edit", { replace: true, state: { message: confirmation } });
+        finishSave("/admin/itineraries", confirmation);
       }
     } catch (requestError) {
       setError(requestError.response?.status === 413 ? "The itinerary exceeds the request size limit." :

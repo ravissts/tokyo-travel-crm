@@ -33,7 +33,7 @@ function Navbar({ sections = {}, onDownloadPDF }) {
     "items-center justify-center gap-2 rounded-xl bg-travel-navy px-4 py-2.5 type-label font-semibold text-white shadow-sm transition-[background-color,color,box-shadow] duration-200 hover:bg-[#0b506b] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063d54] motion-reduce:transition-none";
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 shadow-travel-card backdrop-blur-sm print:hidden">
+    <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 shadow-travel-card backdrop-blur-sm print:static print:shadow-none">
       <div className="travel-shell flex min-h-16 items-center justify-between gap-2 lg:min-h-17">
 
         {/* Logo */}
@@ -80,7 +80,7 @@ function Navbar({ sections = {}, onDownloadPDF }) {
 
       {/* Mobile Navigation */}
       {menuOpen && (
-        <div className="border-t border-slate-200/80 bg-white px-4 pb-3 pt-2 sm:px-6 lg:hidden">
+        <div className="border-t border-slate-200/80 bg-white px-4 pb-3 pt-2 sm:px-6 lg:hidden print:hidden">
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => (
               <button

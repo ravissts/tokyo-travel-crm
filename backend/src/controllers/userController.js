@@ -1,6 +1,7 @@
 
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
+const { isValidEmailAddress } = require("../utils/emailAddress");
 
 // Generate JWT Token
 const generateToken = (id, role) => {
@@ -14,15 +15,19 @@ const generateToken = (id, role) => {
 // Register Client
 const registerUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email: submittedEmail, password } = req.body;
 
     // Check required fields
-    if (!name || !email || !password) {
+    if (!name || !submittedEmail || !password) {
       return res.status(400).json({
         success: false,
         message: "Please fill all required fields",
       });
     }
+    if (!isValidEmailAddress(submittedEmail, true)) {
+      return res.status(400).json({ success: false, message: "Enter a valid email address." });
+    }
+    const email = submittedEmail.trim().toLowerCase();
 
     // Check existing user
     const existingUser = await User.findOne({ email });
@@ -57,6 +62,9 @@ const registerUser = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.code === 11000 && Object.hasOwn(error.keyPattern ?? error.keyValue ?? {}, "email")) {
+      return res.status(409).json({ success: false, message: "User already exists" });
+    }
     res.status(500).json({
       success: false,
       message: error.message,

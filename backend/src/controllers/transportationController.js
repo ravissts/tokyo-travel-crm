@@ -2,6 +2,7 @@
 const { isObjectIdOrHexString } = require("mongoose");
 const Transportation = require("../models/Transportation");
 const cloudinary = require("../config/cloudinary");
+const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
 
 // Upload image to Cloudinary
 const uploadToCloudinary = (file) => {
@@ -39,6 +40,18 @@ const getImageUrls = (value) => {
 
 // Get editable fields
 const getTransportationFields = (body = {}) => {
+  if (Object.hasOwn(body, "supplierContact") && !isValidPhoneNumber(body.supplierContact)) {
+    throw new SyntaxError("Supplier Contact: " + phoneNumberMessage);
+  }
+  if (Object.hasOwn(body, "details")) {
+    let details = body.details;
+    if (typeof details === "string") {
+      try { details = JSON.parse(details); } catch { details = null; }
+    }
+    if (details && Object.hasOwn(details, "driverContactNumber") && !isValidPhoneNumber(details.driverContactNumber)) {
+      throw new SyntaxError("Driver Contact Number: " + phoneNumberMessage);
+    }
+  }
   const fields = {};
   const editableFields = [
     "transportationName",

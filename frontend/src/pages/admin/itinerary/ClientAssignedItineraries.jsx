@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getClientItinerary } from "../../../services/clientService";
 import { DayDetails, Images, Values } from "../ItineraryDetails";
 import { buttonClass, cardClass, isImageUrl, RichDescription } from "./ItineraryFields";
@@ -88,12 +88,21 @@ function Accommodation({ stays }) {
   );
 }
 
-export function AssignedItineraryCards({ result }) {
-  return result.itineraries.map((itinerary) => {
+export function AssignedItineraryCards({ result, focusedHash }) {
+  const focusedCard = useRef(null);
+  const { itineraries } = result;
+
+  useEffect(() => {
+    focusedCard.current?.scrollIntoView({ block: "start" });
+  }, [focusedHash, itineraries]);
+
+  return itineraries.map((itinerary) => {
     const { days = [], travelers, startDate, endDate } = itinerary;
     const packageDetails = savedPackageDetails(itinerary);
+    const cardId = `assigned-itinerary-${encodeURIComponent(itinerary._id)}`;
+    const focused = focusedHash === `#${cardId}`;
     return (
-      <details key={itinerary._id} className={cardClass}>
+      <details key={itinerary._id} id={cardId} open={focused || undefined} ref={focused ? focusedCard : undefined} className={cardClass + " scroll-mt-20"}>
         <summary className="cursor-pointer wrap-anywhere text-lg font-semibold text-[#073F52]">
           {itinerary.itineraryName || itinerary.title || "Untitled itinerary"}
           <span className="ml-2! text-sm font-medium underline">View Details</span>
@@ -133,7 +142,7 @@ export function AssignedItineraryCards({ result }) {
   });
 }
 
-export default function ClientAssignedItineraries({ clientId, client, providedItineraries }) {
+export default function ClientAssignedItineraries({ clientId, client, providedItineraries, focusedHash }) {
   const [loaded, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   const { itineraries } = client;
@@ -168,7 +177,7 @@ export default function ClientAssignedItineraries({ clientId, client, providedIt
           {!result.failed && result.itineraries.length === 0 && (
             <p className={cardClass + " text-sm text-slate-600"}>No itineraries assigned to this client yet.</p>
           )}
-          <AssignedItineraryCards result={result} />
+          <AssignedItineraryCards result={result} focusedHash={focusedHash} />
         </>
       )}
     </section>

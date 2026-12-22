@@ -32,7 +32,7 @@ function ItineraryDay({ day, dayId }) {
   };
 
   return (
-    <article id={dayId} className="print-keep-card scroll-mt-24">
+    <article id={dayId} className="scroll-mt-24">
 
       {/* Day Date and Number */}
       <h4 className="mb-2 flex flex-wrap items-baseline gap-x-2 type-heading text-travel-card-title text-travel-navy">
@@ -48,7 +48,7 @@ function ItineraryDay({ day, dayId }) {
       </h4>
 
       {/* Day Itinerary Card */}
-      <div className="travel-card grid gap-3 lg:gap-5 lg:has-[>[role=group]]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] print:block">
+      <div className="travel-card print-day-card grid gap-3 lg:gap-5 lg:has-[>[role=group]]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] print:block">
 
         <div className="min-w-0 space-y-2.5">
 

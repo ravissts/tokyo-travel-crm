@@ -9,12 +9,15 @@ p,
   color: inherit !important;
 }
 
-[aria-labelledby="journey-heading"] p,
-footer p {
+[aria-labelledby="journey-heading"] p {
   border-radius: 0.5rem;
   background-color: white;
   padding: 0.25rem 0.75rem;
   text-shadow: none;
+}
+
+footer p {
+  color: inherit;
 }
 
 svg.lucide:not(footer svg) {
@@ -222,6 +225,12 @@ footer .travel-icon-mask {
 @page {
   size: A4 portrait;
   margin: 12mm;
+
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    color: #063d54;
+    font: 9pt Arial, sans-serif;
+  }
 }
 
 @media print {
@@ -232,7 +241,7 @@ footer .travel-icon-mask {
   }
 
   .print\:hidden,
-  main nav,
+  nav,
   button {
     display: none !important;
   }
@@ -270,6 +279,38 @@ footer .travel-icon-mask {
     box-shadow: none;
   }
 
+  .travel-card.print-day-card {
+    break-inside: auto;
+  }
+
+  .itinerary-print-details dt {
+    break-after: avoid;
+  }
+
+  .itinerary-print-details {
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+
+  .itinerary-print-details dl dl {
+    margin-inline-start: 0.75rem;
+  }
+
+  .print-report-inline > :is(dt, dd) {
+    display: inline;
+  }
+
+  .print-report-inline > dt::after {
+    content: ": ";
+  }
+
+  main img.hotel-report-photo {
+    display: block;
+    width: 58mm;
+    max-height: 36mm !important;
+    object-position: left center;
+  }
+
   .package-card {
     min-height: 0;
     overflow: visible;
@@ -288,6 +329,12 @@ footer .travel-icon-mask {
     overflow-wrap: anywhere;
     orphans: 2;
     widows: 2;
+    padding-bottom: 3mm !important;
+  }
+
+  .itinerary-site-footer .type-copy {
+    font-size: 9pt;
+    line-height: 1.35;
   }
 
   main img {
@@ -313,8 +360,9 @@ footer .travel-icon-mask {
     max-height: 45mm !important;
     margin: 0 2% 2mm 0;
     vertical-align: top;
-    opacity: 1;
-    transition: none;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transition: none !important;
   }
 
   .travel-rich-text :where(div, p, pre, table, figure) {

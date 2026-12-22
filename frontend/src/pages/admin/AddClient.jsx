@@ -6,22 +6,26 @@ import { ArrowLeft, Save } from "lucide-react";
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { checkClientContacts, createClient } from "../../services/clientService";
+import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 
 export function invalidClientFields(form, formData) {
   const fields = [
-    ["fullName", "Full Name"], ["email", "Email Address"], ["mobileNumber", "Mobile Number"],
+    ["fullName", "Full Name"], ["email", "Email Address"], ["mobileNumber", "Mobile Number"], ["alternateNumber", "Alternate Mobile Number"],
     ["numberOfAdults", "Number of Adults"], ["numberOfChildren", "Number of Children"],
     ["numberOfInfants", "Number of Infants"],
   ];
   return fields.filter(([name]) => {
     const input = form.elements.namedItem(name);
     return !input.checkValidity() || (name === "fullName" && !formData.fullName.trim()) ||
-      (name === "mobileNumber" && !formData.mobileNumber.replace(/\D/g, ""));
+      (name === "mobileNumber" && !isValidPhoneNumber(formData.mobileNumber, true)) ||
+      (name === "alternateNumber" && !isValidPhoneNumber(formData.alternateNumber));
   }).map(([, label]) => label);
 }
 
 function AddClient() {
   const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
 
   // Get logged-in admin
   const getCurrentUser = () => {
@@ -54,9 +58,13 @@ function AddClient() {
 
   const email = formData.email.trim().toLowerCase();
   const mobileDigits = formData.mobileNumber.replace(/\D/g, "");
+  const alternateDigits = formData.alternateNumber.trim();
   const emailError = duplicateContacts?.email === email ? duplicateContacts.errors.email : undefined;
   const mobileError = duplicateContacts?.mobileDigits === mobileDigits
     ? duplicateContacts.errors.mobileNumber
+    : undefined;
+  const alternateError = duplicateContacts?.alternateDigits === alternateDigits
+    ? duplicateContacts.errors.alternateNumber
     : undefined;
 
   // Handle Input Changes
@@ -74,11 +82,12 @@ function AddClient() {
     e.preventDefault();
     const invalid = invalidClientFields(e.currentTarget, formData);
     if (invalid.length) {
-      alert("Please correct the following fields:\n- " + invalid.join("\n- "));
+      const phoneError = invalid.some((field) => field === "Mobile Number" || field === "Alternate Mobile Number");
+      alert("Please correct the following fields:\n- " + invalid.join("\n- ") + (phoneError ? "\n\n" + phoneNumberMessage : ""));
       return;
     }
-    if (emailError || mobileError) {
-      alert([emailError, mobileError].filter(Boolean).join("\n"));
+    if (emailError || mobileError || alternateError) {
+      alert([emailError, mobileError, alternateError].filter(Boolean).join("\n"));
       return;
     }
 
@@ -103,17 +112,15 @@ function AddClient() {
     try {
       setLoading(true);
 
-      await checkClientContacts({ email, mobileNumber: formData.mobileNumber });
+      await checkClientContacts({ email, mobileNumber: formData.mobileNumber, alternateNumber: alternateDigits });
       const response = await createClient(clientData);
 
-      alert(response.message || "Client created successfully!");
-
-      navigate("/admin/clients");
+      finishSave("/admin/clients", response.message || "Client created successfully!");
     } catch (error) {
       const errors = error.response?.data?.errors;
-      if (error.response?.status === 409 && (errors?.email || errors?.mobileNumber)) {
-        setDuplicateContacts({ email, mobileDigits, errors });
-        alert([errors.email, errors.mobileNumber].filter(Boolean).join("\n"));
+      if (error.response?.status === 409 && (errors?.email || errors?.mobileNumber || errors?.alternateNumber)) {
+        setDuplicateContacts({ email, mobileDigits, alternateDigits, errors });
+        alert([errors.email, errors.mobileNumber, errors.alternateNumber].filter(Boolean).join("\n"));
         return;
       }
 
@@ -228,7 +235,7 @@ function AddClient() {
                     type="tel"
                     name="mobileNumber"
                     value={formData.mobileNumber}
-                    onChange={handleChange}
+                    {...phoneInputProps(handleChange)}
                     placeholder="Enter mobile number"
                     aria-invalid={mobileError ? true : undefined}
                     aria-describedby={mobileError ? "add-client-mobile-error" : undefined}
@@ -250,10 +257,15 @@ function AddClient() {
                     type="tel"
                     name="alternateNumber"
                     value={formData.alternateNumber}
-                    onChange={handleChange}
+                    {...phoneInputProps(handleChange)}
                     placeholder="Enter alternate number"
+                    aria-invalid={alternateError ? true : undefined}
+                    aria-describedby={alternateError ? "add-client-alternate-error" : undefined}
                     className={inputClass}
                   />
+                  {alternateError && (
+                    <p id="add-client-alternate-error" role="alert" className="mt-1 text-sm text-red-700">{alternateError}</p>
+                  )}
                 </div>
 
                 <div>

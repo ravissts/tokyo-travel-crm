@@ -11,6 +11,10 @@ const clientCounterSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  contactRevision: {
+    type: Number,
+    default: 0,
+  },
 });
 
 const ClientCounter = mongoose.model(

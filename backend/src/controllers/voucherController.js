@@ -1,6 +1,8 @@
 const { isObjectIdOrHexString, Types } = require("mongoose");
 const Voucher = require("../models/Voucher");
 const { richFields, maxRichTextLength, voucherResponse, sanitizeVoucherText } = require("../utils/voucherRichText");
+const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
+const { isValidEmailAddress } = require("../utils/emailAddress");
 
 const counts = ["adults", "children", "infants"];
 const typeCounts = new Map([["adult", "adults"], ["child", "children"], ["infant", "infants"]]);
@@ -67,7 +69,7 @@ function readVoucher(body) {
   readDate(fields.checkIn);
   readDate(fields.checkOut);
   if (fields.checkOut <= fields.checkIn) throw invalid("Check-out must be after check-in.");
-  if (fields.hotelEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.hotelEmail)) {
+  if (!isValidEmailAddress(fields.hotelEmail)) {
     throw invalid("Enter a valid hotel email address.");
   }
   if (!Array.isArray(body.rooms) || body.rooms.length < 1 || body.rooms.length > 100) {
@@ -140,9 +142,11 @@ async function getVouchers(req, res) {
 
 async function createVoucher(req, res) {
   try {
+    const body = req.body ?? {};
+    validateHotelPhone(body.hotelPhone);
     const _id = new Types.ObjectId();
     const voucher = await Voucher.create({
-      ...readVoucher(req.body ?? {}),
+      ...readVoucher(body),
       _id,
       voucherNumber: `EV-${_id.toHexString().toUpperCase()}`,
       createdBy: req.user._id,
@@ -151,6 +155,12 @@ async function createVoucher(req, res) {
     return res.status(201).json({ success: true, voucher: voucherResponse(voucher.toObject()) });
   } catch (error) {
     return handleError(error, res);
+  }
+}
+
+function validateHotelPhone(value) {
+  if (typeof value !== "string" || !isValidPhoneNumber(value, true)) {
+    throw invalid("Telephone: " + phoneNumberMessage);
   }
 }
 
@@ -163,6 +173,7 @@ async function withVoucher(req, res, update = false) {
       const body = req.body ?? {};
       if (!Number.isSafeInteger(body.__v)) throw invalid("A voucher version is required.");
       if (body.__v !== voucher.__v) return failure(res, 409, "This voucher changed. Reload it before editing.");
+      if (Object.hasOwn(body, "hotelPhone")) validateHotelPhone(body.hotelPhone);
       voucher.set({ ...readVoucher({ ...voucherResponse(voucher.toObject()), ...body }), updatedBy: req.user._id });
       await voucher.save();
     }

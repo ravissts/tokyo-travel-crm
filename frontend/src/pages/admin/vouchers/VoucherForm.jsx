@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { getHotels } from "../../../services/hotelService";
 import { getMealPlans } from "../../../services/mealPlanService";
 import { createVoucher, updateVoucher } from "../../../services/voucherService";
@@ -9,24 +9,32 @@ import VoucherPage, { voucherPath } from "./VoucherPage";
 import VoucherRecord from "./VoucherRecord";
 import { countGuests, guestTypeLabels, guestTypes, nightsBetween, richSections } from "./voucherContent";
 import { blankRoom, initialGuestAllocation } from "./voucherGuestForm";
+import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../../utils/phoneNumber";
+import useSaveNavigation from "../../../utils/useSaveNavigation";
 
 const hotelFields = [
   ["hotelName", "Hotel Name", 250],
   ["hotelAddress", "Hotel Address", 1000],
-  ["hotelPhone", "Telephone", 160, "tel"],
+  ["hotelPhone", "Telephone", undefined, "tel"],
   ["hotelEmail", "Hotel Email", 250, "email", false],
   ["bookingReference", "Booking Reference", 250],
 ];
 const initialCounts = { adults: 1, children: 0, infants: 0 };
 
 function Field({ label, value, onChange, type = "text", required, maxLength, list }) {
+  const phoneInput = useRef(null);
+  const changeValue = (event) => onChange(event.target.value);
+  useEffect(() => {
+    if (type === "tel") phoneInput.current?.setCustomValidity("");
+  }, [type, value]);
   return (
     <label className="block min-w-0">
       <span className="mb-1.5! block text-sm font-semibold text-slate-800">{label}{required && " *"}</span>
       {type === "textarea" ? (
         <textarea className={inputClass} value={value ?? ""} onChange={(event) => onChange(event.target.value)} rows={3} maxLength={maxLength} required={required} />
       ) : (
-        <input className={inputClass} type={type} value={value ?? ""} onChange={(event) => onChange(event.target.value)}
+        <input ref={type === "tel" ? phoneInput : undefined} className={inputClass} type={type} value={value ?? ""}
+          {...(type === "tel" ? phoneInputProps(changeValue) : { onChange: changeValue })}
           required={required} maxLength={maxLength} min={type === "number" ? 0 : undefined} max={type === "number" ? 999 : undefined} list={list} />
       )}
     </label>
@@ -53,7 +61,7 @@ function Counts({ values, onChange }) {
 }
 
 function VoucherFields({ voucher }) {
-  const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const roomKey = useRef(voucher?.rooms.length ?? 1);
   const submitting = useRef(false);
   const [fields, setFields] = useState(() => ({ ...initialCounts, ...voucher, ...initialGuestAllocation(voucher) }));
@@ -117,6 +125,10 @@ function VoucherFields({ voucher }) {
   async function save(event) {
     event.preventDefault();
     if (submitting.current) return;
+    if (!isValidPhoneNumber(fields.hotelPhone, true)) {
+      setError("Telephone: " + phoneNumberMessage);
+      return;
+    }
     const totals = namesAndCounts(fields);
     if (Object.keys(guestTypes).some((key) => enteredCounts[key] !== totals[key])) {
       setError("Guest entries must match the selected adult, child and infant totals.");
@@ -142,7 +154,7 @@ function VoucherFields({ voucher }) {
     try {
       if (voucher) await updateVoucher(voucher._id, { ...payload, __v: voucher.__v });
       else await createVoucher(payload);
-      navigate(voucherPath, { replace: true, state: { message: voucher ? "E-Voucher updated." : "E-Voucher created." } });
+      finishSave(voucherPath, voucher ? "E-Voucher updated." : "E-Voucher created.", { showOnListing: true });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to save the voucher.");
     } finally {

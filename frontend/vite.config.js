@@ -6,6 +6,10 @@ import tailwindcss from "@tailwindcss/vite";
 const publicItineraryOrigin = "http://localhost:5174";
 
 export default defineConfig({
+  optimizeDeps: {
+    // PDF exporters load on demand, so prepare jsPDF before the first export.
+    include: ["jspdf"],
+  },
   plugins: [
     react(),
     tailwindcss(),

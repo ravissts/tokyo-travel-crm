@@ -22,12 +22,15 @@ import {
   updateClient,
 } from "../../services/clientService";
 import { getItineraries } from "../../services/itineraryService";
+import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const itineraryName = (itinerary) => itinerary.itineraryName || itinerary.title || "Untitled itinerary";
 const masterId = (itinerary) => itinerary.masterItineraryId ?? itinerary._id;
 
 function EditClient() {
   const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const { id } = useParams();
 
   const [loading, setLoading] = useState(true);
@@ -163,6 +166,13 @@ function EditClient() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    const invalidPhones = [["Mobile Number", formData.mobileNumber, true], ["Alternate Number", formData.alternateNumber, false]]
+      .filter(([, value, required]) => !isValidPhoneNumber(value, required)).map(([label]) => label);
+    if (invalidPhones.length) {
+      alert(invalidPhones.join(", ") + ": " + phoneNumberMessage);
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -194,14 +204,14 @@ function EditClient() {
 
       const response = await updateClient(id, payload);
 
-      alert(response.message || "Client updated successfully!");
-
-      navigate("/admin/clients");
+      finishSave("/admin/clients", response.message || "Client updated successfully!");
     } catch (err) {
       console.error("Update Client Error:", err);
 
+      const errors = err.response?.data?.errors;
+      const contactErrors = [errors?.email, errors?.mobileNumber, errors?.alternateNumber].filter(Boolean);
       alert(
-        err.response?.data?.message ||
+        contactErrors.join("\n") || err.response?.data?.message ||
         "Failed to update client. Please try again."
       );
     } finally {
@@ -332,7 +342,7 @@ function EditClient() {
                       type="tel"
                       name="mobileNumber"
                       value={formData.mobileNumber}
-                      onChange={handleChange}
+                      {...phoneInputProps(handleChange)}
                       className={inputClass}
                       required
                     />
@@ -345,7 +355,7 @@ function EditClient() {
                       type="tel"
                       name="alternateNumber"
                       value={formData.alternateNumber}
-                      onChange={handleChange}
+                      {...phoneInputProps(handleChange)}
                       className={inputClass}
                     />
                   </div>

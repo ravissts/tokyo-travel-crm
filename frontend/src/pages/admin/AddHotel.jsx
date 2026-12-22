@@ -1,11 +1,13 @@
 import { lazy, Suspense, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { createHotel } from "../../services/hotelService";
 import HotelImageFields, { isHotelImageUrl } from "./HotelImageFields";
+import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const HotelDescriptionEditor = lazy(() => import("./HotelDescriptionEditor"));
 
@@ -26,7 +28,7 @@ const fields = [
 ];
 
 export function HotelForm({ hotel, onSave }) {
-  const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const [formData, setFormData] = useState(() => ({
     ...Object.fromEntries(fields.map(({ name }) => [name, hotel?.[name] ?? ""])),
     category: hotel?.category ?? "",
@@ -59,6 +61,11 @@ export function HotelForm({ hotel, onSave }) {
       return;
     }
 
+    if (!isValidPhoneNumber(formData.contactNumber)) {
+      setError("Contact Number: " + phoneNumberMessage);
+      return;
+    }
+
     if ((pendingUrl && !isHotelImageUrl(pendingUrl)) || (googleMapsUrl && !isHotelImageUrl(googleMapsUrl))) {
       setError("Enter valid HTTP or HTTPS URLs for hotel images and Google Maps.");
       return;
@@ -84,8 +91,7 @@ export function HotelForm({ hotel, onSave }) {
     try {
       setSaving(true);
       const response = await onSave(hotelData);
-      alert(response.message || "Hotel saved successfully!");
-      navigate(backPath);
+      finishSave("/admin/hotels", response.message || (hotel ? "Hotel updated." : "Hotel created."));
     } catch (err) {
       setError(err.response?.data?.message || "Failed to save hotel. Please try again.");
     } finally {
@@ -111,7 +117,7 @@ export function HotelForm({ hotel, onSave }) {
                 type={type}
                 name={name}
                 value={formData[name]}
-                onChange={handleChange}
+                {...(type === "tel" ? phoneInputProps(handleChange) : { onChange: handleChange })}
                 className={inputClass}
                 placeholder={placeholder}
                 required={required}

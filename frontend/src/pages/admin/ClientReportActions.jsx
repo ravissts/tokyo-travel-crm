@@ -103,40 +103,24 @@ export default function ClientReportActions({ clientId, name }) {
     let newTab = null;
 
     try {
-      if (action === "pdf") {
-        const [report, { downloadClientPdf }] = await Promise.all([
-          getClientReport(clientId),
-          import("./itinerary/clientReportPdf"),
-        ]);
+      // Open a tab from the click before fetching the report.
+      newTab = window.open("about:blank", "_blank");
+      if (newTab) newTab.opener = null;
 
-        await downloadClientPdf(report);
-      } else {
-        // Open a tab immediately to avoid popup blocking.
-        newTab = window.open("about:blank", "_blank");
+      const report = await getClientReport(clientId);
+      const clientCode = report.client?.clientId;
+      const clientName = report.client?.fullName || name;
+      if (!clientCode) throw new Error("Client ID is missing.");
 
-        const report = await getClientReport(clientId);
+      const websiteUrl = import.meta.env.VITE_CLIENT_WEBSITE_URL ||
+        (import.meta.env.DEV ? "http://localhost:5174" : window.location.origin);
+      const url = new URL(`/tokiotravel/${createSlug(clientName)}/${encodeURIComponent(clientCode)}`, websiteUrl);
+      if (action === "pdf") url.hash = "print-itinerary";
 
-        const clientCode = report.client?.clientId;
-        const clientName = report.client?.fullName || name;
-
-        if (!clientCode) {
-          throw new Error("Client ID is missing.");
-        }
-
-        const websiteUrl =
-          import.meta.env.VITE_CLIENT_WEBSITE_URL ||
-          (import.meta.env.DEV ? "http://localhost:5174" : window.location.origin);
-
-        const url = new URL(
-          `/tokiotravel/${createSlug(clientName)}/${encodeURIComponent(clientCode)}`,
-          websiteUrl
-        );
-
-        if (newTab) {
-          newTab.location.href = url.href;
-        } else {
-          setLink(url.href);
-        }
+      if (newTab && !newTab.closed) {
+        newTab.location.replace(url.href);
+      } else if (!newTab) {
+        setLink(url.href);
       }
     } catch (requestError) {
       if (newTab && !newTab.closed) {
@@ -145,10 +129,9 @@ export default function ClientReportActions({ clientId, name }) {
 
       setError(
         requestError.response?.data?.message ||
-          requestError.message ||
           (action === "pdf"
             ? "Unable to export this client's PDF."
-            : "Unable to open the client itinerary.")
+            : requestError.message || "Unable to open the client itinerary.")
       );
     } finally {
       setBusy("");

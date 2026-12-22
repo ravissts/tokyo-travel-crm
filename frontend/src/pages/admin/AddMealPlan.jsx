@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { createMealPlan } from "../../services/mealPlanService";
+import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const inputClass =
   "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5! py-2.5! text-base text-slate-900 outline-none transition-colors focus:border-[#063d54] focus:ring-4 focus:ring-[#063d54]/10 sm:text-sm";
@@ -12,7 +13,7 @@ const labelClass = "mb-2! block text-sm font-semibold text-slate-800";
 const defaultCodes = ["RO", "BB", "HB", "FB", "AI"];
 
 export function MealPlanForm({ mealPlan, onSave }) {
-  const navigate = useNavigate();
+  const finishSave = useSaveNavigation();
   const [code, setCode] = useState(mealPlan?.code ?? "");
   const [name, setName] = useState(mealPlan?.name ?? "");
   const [saving, setSaving] = useState(false);
@@ -26,7 +27,7 @@ export function MealPlanForm({ mealPlan, onSave }) {
     try {
       setSaving(true);
       await onSave({ code: code.trim(), name: name.trim() });
-      navigate("/admin/meal-plans");
+      finishSave("/admin/meal-plans", mealPlan ? "Meal plan updated." : "Meal plan created.");
     } catch (err) {
       setError(err.response?.data?.message || "Failed to save meal plan. Please try again.");
     } finally {

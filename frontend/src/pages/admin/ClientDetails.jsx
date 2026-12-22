@@ -305,7 +305,8 @@ function ClientDetails({ shared = false }) {
           </section>
 
           {(shared || client._id === id) && <ClientAssignedItineraries key={client._id} clientId={client._id}
-            client={client} providedItineraries={shared ? current.itineraries ?? [] : undefined} />}
+            client={client} providedItineraries={shared ? current.itineraries ?? [] : undefined}
+            focusedHash={shared ? undefined : hash} />}
         </main>
       </div>
     </div>

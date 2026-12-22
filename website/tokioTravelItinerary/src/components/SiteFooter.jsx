@@ -12,8 +12,8 @@ const socialStyles = `${focusStyles} inline-flex size-11 items-center justify-ce
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-travel-navy/15 bg-travel-navy text-white print:hidden">
-      <div className="travel-shell grid gap-5 pt-5 pb-18 sm:grid-cols-2 sm:gap-x-7 sm:pt-6 lg:grid-cols-[1.15fr_1.15fr_0.7fr] lg:gap-8 lg:pt-7 lg:pb-10">
+    <footer className="itinerary-site-footer border-t border-travel-navy/15 bg-travel-navy text-white print:break-inside-avoid">
+      <div className="travel-shell grid gap-5 pt-5 pb-18 sm:grid-cols-2 sm:gap-x-7 sm:pt-6 lg:grid-cols-[1.15fr_1.15fr_0.7fr] lg:gap-8 lg:pt-7 lg:pb-10 print:grid-cols-[1fr_1.35fr_0.65fr] print:gap-3 print:p-3!">
         <div>
           <div className="inline-block max-w-full rounded-lg bg-white px-2 py-1 align-top">
             <img src={logo} alt="Tokio Travel Bureau" className="block h-auto w-50 max-w-full" />
