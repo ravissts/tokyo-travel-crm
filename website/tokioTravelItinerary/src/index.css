@@ -263,6 +263,10 @@ footer .travel-icon-mask {
     break-inside: avoid;
   }
 
+  [aria-labelledby="journey-heading"] .travel-shell {
+    min-height: 0;
+  }
+
   [aria-labelledby="journey-heading"] .travel-shell,
   #itinerary > article > header {
     padding: 4mm;
@@ -279,36 +283,62 @@ footer .travel-icon-mask {
     box-shadow: none;
   }
 
-  .travel-card.print-day-card {
+  main .travel-card {
     break-inside: auto;
+    padding: 3.5mm;
+    border-radius: 3mm;
+    box-decoration-break: clone;
   }
 
-  .itinerary-print-details dt {
-    break-after: avoid;
+  main,
+  [aria-labelledby="journey-heading"] {
+    font: 10.5pt/1.48 Arial, sans-serif;
+    --text-travel-hero: 23pt;
+    --text-travel-title: 18pt;
+    --text-travel-section: 16pt;
+    --text-travel-card-title: 13pt;
+    --text-travel-subtitle: 12pt;
+    --text-travel-emphasis: 11pt;
   }
 
-  .itinerary-print-details {
-    font-size: 9.5pt;
-    line-height: 1.45;
+  main .type-copy,
+  main .travel-rich-text {
+    font-size: 10.5pt;
+    line-height: 1.48;
+    font-weight: 400;
   }
 
-  .itinerary-print-details dl dl {
-    margin-inline-start: 0.75rem;
+  main .type-label,
+  [aria-labelledby="journey-heading"] .type-label {
+    font-size: 9pt;
+    line-height: 1.4;
   }
 
-  .print-report-inline > :is(dt, dd) {
-    display: inline;
+  main :is(strong, b, .font-semibold, .type-heading) {
+    font-weight: 700;
   }
 
-  .print-report-inline > dt::after {
-    content: ": ";
+  main .travel-rich-text :is(p, div, span, li) {
+    font-family: inherit !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
   }
 
-  main img.hotel-report-photo {
+  main .travel-rich-text > :is(p, div, ul, ol) + :is(p, div, ul, ol) {
+    margin-block-start: 1.5mm !important;
+  }
+
+  main .travel-meta {
     display: block;
-    width: 58mm;
-    max-height: 36mm !important;
-    object-position: left center;
+    break-inside: avoid;
+  }
+
+  main .travel-section.bg-linear-to-b {
+    background: white;
+  }
+
+  main :is(header, .travel-meta) {
+    break-after: avoid;
   }
 
   .package-card {
@@ -339,13 +369,16 @@ footer .travel-icon-mask {
 
   main img {
     max-width: 100% !important;
-    max-height: 245mm !important;
+    max-height: 65mm !important;
     height: auto !important;
     object-fit: contain !important;
     break-inside: avoid;
   }
 
   .travel-photo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
     height: auto;
     margin-block-start: 3mm;
     overflow: visible;
@@ -353,13 +386,17 @@ footer .travel-icon-mask {
     box-shadow: none;
   }
 
+  .travel-photo:has(img:nth-child(3):last-child, img:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .travel-photo img {
     position: static;
-    display: inline-block;
-    width: 48%;
-    max-height: 45mm !important;
-    margin: 0 2% 2mm 0;
-    vertical-align: top;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover !important;
+    border-radius: 2.5mm;
     opacity: 1 !important;
     visibility: visible !important;
     transition: none !important;

@@ -12,7 +12,6 @@ import ItineraryDay from "../components/ItineraryDay";
 import StaySection from "../components/StaySection";
 import ArrivalDeparture from "../components/ArrivalDeparture";
 import PackageDetails from "../components/PackageDetails";
-import ItineraryPrintDetails from "../components/ItineraryPrintDetails";
 
 const tripDateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
@@ -495,7 +494,6 @@ function ItineraryPage() {
             </div>
           </div>
         )}
-        {client && <ItineraryPrintDetails client={client} itineraries={itineraries} />}
       </main>
     </div>
   );
