@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import AdminSidebar from "../../components/layout/AdminSidebar";
-import AdminHeader from "../../components/layout/AdminHeader";
+import AdminHeader, { readAdminRange } from "../../components/layout/AdminHeader";
 import {
   getClients,
   deleteClient,
@@ -224,6 +224,12 @@ function Clients() {
   const navigate = useNavigate();
 
   const [clients, setClients] = useState([]);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [{ startDate, endDate }, setRange] = useState(readAdminRange);
+  const latestRequest = useRef(0);
+  const hasRange = startDate && endDate && startDate <= endDate;
+
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
@@ -232,7 +238,6 @@ function Clients() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
   const [stats, setStats] = useState({
@@ -259,17 +264,28 @@ function Clients() {
 
   // Fetch Clients from Backend
   const fetchClients = useCallback(async (page = currentPage) => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
       setError("");
 
+      const dates = {};
+      if (hasRange) {
+        const before = new Date(endDate + "T00:00:00");
+        before.setDate(before.getDate() + 1);
+        dates.createdFrom = new Date(startDate + "T00:00:00").toISOString();
+        dates.createdBefore = before.toISOString();
+      }
+
       const response = await getClients({
+        ...dates,
         page,
         limit: itemsPerPage,
         search: search.trim(),
         status: statusFilter === "ALL" ? "" : statusFilter,
       });
 
+      if (request !== latestRequest.current) return;
       setClients(response.clients || []);
       setTotalRecords(response.total || 0);
       setTotalPages(Math.max(1, response.totalPages || 1));
@@ -284,17 +300,18 @@ function Clients() {
         });
       }
     } catch (err) {
+      if (request !== latestRequest.current) return;
       console.error("Get Clients Error:", err);
 
       setError(
         err.response?.data?.message || "Failed to fetch clients."
       );
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [currentPage, search, statusFilter]);
+  }, [currentPage, search, statusFilter, hasRange, startDate, endDate]);
 
-  // Fetch whenever page, search or status changes
+  // Fetch whenever the page or filters change
   useEffect(() => {
     fetchClients(currentPage);
   }, [fetchClients, currentPage]);
@@ -380,6 +397,8 @@ function Clients() {
     });
   };
 
+  const filteredTotal = loading ? "…" : error ? "Unavailable" : totalRecords;
+
   // Pagination Display
   const startItem =
     totalRecords === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
@@ -394,7 +413,10 @@ function Clients() {
       <AdminSidebar dashboard />
 
       <div className="min-w-0 flex-1">
-        <AdminHeader dashboard />
+        <AdminHeader dashboard onRangeChange={(range) => {
+          setRange(range);
+          setCurrentPage(1);
+        }} />
 
         <main className="mx-auto! grid w-full max-w-7xl gap-5 px-4! py-5! sm:gap-6 sm:px-6! sm:py-8! lg:px-8!">
 
@@ -420,13 +442,13 @@ function Clients() {
           </div>
 
           {/* Statistics Cards */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${hasRange ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
 
             {[
               {
                 title: "Total Clients",
-                value: stats.totalClients,
-                description: "All registered clients",
+                value: hasRange ? filteredTotal : stats.totalClients,
+                description: hasRange ? "Matching clients" : "All registered clients",
                 icon: Users,
                 style: "bg-blue-50 text-blue-600",
               },
@@ -451,6 +473,13 @@ function Clients() {
                 icon: Users,
                 style: "bg-green-50 text-green-600",
               },
+              ...(hasRange ? [{
+                title: "Clients Created in Selected Date Range",
+                value: filteredTotal,
+                description: `${formatDate(startDate + "T00:00:00")} – ${formatDate(endDate + "T00:00:00")}`,
+                icon: UserPlus,
+                style: "bg-blue-50 text-blue-600",
+              }] : []),
             ].map((item) => {
               const Icon = item.icon;
 
@@ -677,7 +706,7 @@ function Clients() {
                         colSpan="7"
                         role="cell" className="px-4! py-9! text-center text-sm text-slate-600"
                       >
-                        No clients found.
+                        {hasRange ? "No clients match the selected date range and filters." : "No clients found."}
                       </td>
                     </tr>
                   )}

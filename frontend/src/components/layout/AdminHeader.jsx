@@ -4,7 +4,24 @@ import { Bell, CalendarDays, ChevronDown, Search } from "lucide-react";
 const iconButtonClass =
   "relative size-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-[#E9F6F9] hover:text-[#063d54] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063d54]";
 
-function AdminHeader({ dashboard = false }) {
+export function readAdminRange() {
+  return {
+    startDate: sessionStorage.getItem("adminRangeStart") || "",
+    endDate: sessionStorage.getItem("adminRangeEnd") || "",
+  };
+}
+
+function AdminHeader({ dashboard = false, onRangeChange }) {
+  const [{ startDate, endDate }, setRange] = useState(readAdminRange);
+
+  function updateRange(start, end) {
+    const range = { startDate: start, endDate: end };
+    setRange(range);
+    sessionStorage.setItem("adminRangeStart", start);
+    sessionStorage.setItem("adminRangeEnd", end);
+    onRangeChange?.(range);
+  }
+
   const [showNotifications, setShowNotifications] = useState(false);
 
   const user = JSON.parse(sessionStorage.getItem("user") || "null");
@@ -31,11 +48,31 @@ function AdminHeader({ dashboard = false }) {
 
         <button
           type="button"
-          className="hidden min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3! text-sm font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-[#E9F6F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063d54] md:inline-flex"
+          popoverTarget="admin-date-range"
+          aria-label="Date Range"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3! text-sm font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-[#E9F6F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063d54]"
         >
           <CalendarDays size={17} aria-hidden="true" />
-          Date Range
+          <span className="hidden md:inline">Date Range</span>
         </button>
+
+        <div id="admin-date-range" popover="auto"
+          className="fixed inset-auto! top-20! right-6! rounded-xl border border-slate-200 bg-white p-4! text-sm text-slate-700 shadow-xl">
+          <p className="font-semibold">{onRangeChange ? "Client creation dates" : "Date Range"}</p>
+          <label className="mt-3! block">Start date
+            <input type="date" value={startDate} max={endDate || undefined}
+              onChange={(event) => updateRange(event.target.value, endDate)}
+              className="block w-full rounded-lg border border-slate-300 p-2!" />
+          </label>
+          <label className="mt-3! block">End date
+            <input type="date" value={endDate} min={startDate || undefined}
+              onChange={(event) => updateRange(startDate, event.target.value)}
+              className="block w-full rounded-lg border border-slate-300 p-2!" />
+          </label>
+          {startDate && endDate && startDate > endDate && <p role="alert">End date must be on or after start date.</p>}
+          <button type="button" className="mt-3! font-semibold text-[#063d54]"
+            onClick={() => updateRange("", "")}>Clear dates</button>
+        </div>
 
         <div className="sm:relative">
           <button

@@ -1,5 +1,6 @@
 
-import { NavLink, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { matchPath, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Map,
@@ -65,6 +66,10 @@ const menuItems = [
 
 function AdminSidebar({ dashboard = false }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const settingsActive = Boolean(matchPath("/admin/settings/*", pathname));
+  const [settingsToggle, setSettingsToggle] = useState(null);
+  const settingsExpanded = settingsToggle?.pathname === pathname ? settingsToggle.expanded : settingsActive;
 
   const handleLogout = () => {
     sessionStorage.removeItem("token");
@@ -141,19 +146,43 @@ function AdminSidebar({ dashboard = false }) {
           Preferences
         </p>
 
-        <NavLink
-          to="/admin/settings"
-          className={({ isActive }) =>
-            `flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-all ${dashboard ? "min-h-11 gap-1 px-2! py-2! lg:px-3! lg:py-3!" : ""} ${
-              isActive
+        <nav aria-label="Settings navigation">
+          <button
+            type="button"
+            aria-expanded={settingsExpanded}
+            aria-controls="admin-settings-menu"
+            onClick={() => setSettingsToggle({ pathname, expanded: !settingsExpanded })}
+            className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium transition-all ${dashboard ? "min-h-11 gap-1 px-2! py-2! lg:px-3! lg:py-3!" : ""} ${
+              settingsActive
                 ? "bg-[#073F52] text-white"
                 : "text-gray-600 hover:bg-orange-50 hover:text-[#F47721]"
-            }`
-          }
-        >
-          <Settings size={19} />
-          Settings
-        </NavLink>
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Settings size={19} className="shrink-0" aria-hidden="true" />
+              Settings
+            </span>
+            <ChevronRight size={17} className={`shrink-0 transition-transform ${settingsExpanded ? "rotate-90" : ""}`} aria-hidden="true" />
+          </button>
+          <ul id="admin-settings-menu" hidden={!settingsExpanded} className="mt-1.5! ml-4! space-y-1 border-l border-slate-200 pl-2!">
+            {[
+              { label: "Admin Management", path: "/admin/settings/admin-management" },
+              { label: "Update Password", path: "/admin/settings/update-password" },
+            ].map(({ label, path }) => (
+              <li key={path}>
+                <NavLink
+                  to={path}
+                  end
+                  className={({ isActive }) => `block min-h-10 rounded-lg px-3! py-2.5! text-sm font-medium transition-all ${
+                    isActive ? "bg-[#073F52] text-white" : "text-gray-600 hover:bg-orange-50 hover:text-[#F47721]"
+                  }`}
+                >
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
 
       {/* Logout */}
