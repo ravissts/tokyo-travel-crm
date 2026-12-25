@@ -2,7 +2,7 @@ const { isObjectIdOrHexString } = require("mongoose");
 const sanitizeHtml = require("sanitize-html");
 const Hotel = require("../models/Hotel");
 const cloudinary = require("../config/cloudinary");
-const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
+const { isValidHotelPhoneNumber, hotelPhoneNumberMessage } = require("../utils/phoneNumber");
 const { isValidEmailAddress } = require("../utils/emailAddress");
 
 const editableFields = [
@@ -52,8 +52,8 @@ const getHotelFields = (req) => {
     }
   }
 
-  if (Object.hasOwn(fields, "contactNumber") && !isValidPhoneNumber(fields.contactNumber)) {
-    throw new SyntaxError("Contact Number: " + phoneNumberMessage);
+  if (Object.hasOwn(fields, "contactNumber") && !isValidHotelPhoneNumber(fields.contactNumber)) {
+    throw new SyntaxError("Contact Number: " + hotelPhoneNumberMessage);
   }
   if (Object.hasOwn(fields, "email") && !isValidEmailAddress(fields.email)) {
     throw new SyntaxError("Enter a valid hotel email address.");

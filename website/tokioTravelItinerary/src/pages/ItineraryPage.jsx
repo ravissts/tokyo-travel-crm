@@ -165,6 +165,7 @@ function ItineraryPage() {
   const clientCode = decodeURIComponent(
     window.location.pathname.split("/").filter(Boolean).at(-1) || ""
   );
+  const assignmentId = new URLSearchParams(window.location.search).get("itinerary");
 
   useEffect(() => {
     window.addEventListener("beforeprint", loadPrintImages);
@@ -219,7 +220,11 @@ function ItineraryPage() {
     loadItinerary();
   }, [clientCode]);
 
-  const itineraries = useMemo(() => clientData?.itineraries || [], [clientData]);
+  const itineraries = useMemo(() => {
+    const assignments = clientData?.itineraries ?? [];
+    // The public API returns valid assignments oldest first by their assignment ObjectIds.
+    return assignmentId === null ? assignments.slice(-1) : assignments.filter(({ _id }) => _id === assignmentId);
+  }, [clientData, assignmentId]);
 
   const getPackageDetails = (item) => ({
     ...(item.customPackageDetails || {}),
@@ -343,7 +348,7 @@ function ItineraryPage() {
       )}
 
       <main className="pb-6 sm:pb-8">
-        {/* All Assigned Itineraries */}
+        {/* Selected itinerary */}
         {itineraries.length > 0 && (
           <section id="itinerary" className="scroll-mt-20 space-y-6 sm:space-y-9">
             {itineraries.map((item, index) => {

@@ -4,7 +4,7 @@ export function initialGuestAllocation(voucher) {
   if (!voucher) {
     return {
       guests: [{ id: 1, fullName: "", type: "adult" }],
-      rooms: [{ ...blankRoom, key: 0, guestIds: [1] }],
+      rooms: [],
     };
   }
   if (voucher.guests?.length) {

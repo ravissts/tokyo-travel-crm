@@ -47,6 +47,20 @@ export const assignClientItinerary = async (id, itineraryId) => {
   return data;
 };
 
+export const prepareLegacyItineraryForEdit = async (clientId, masterId) => {
+  let itineraries;
+  try {
+    ({ itineraries } = await assignClientItinerary(clientId, masterId));
+  } catch (error) {
+    if (error.response?.status !== 409) throw error;
+    const { client } = await getClientById(clientId);
+    itineraries = client.itineraries;
+  }
+  const assignment = itineraries.find((item) => item.masterItineraryId === masterId && item.assignmentId);
+  if (!assignment) throw new Error("Unable to open the assigned itinerary.");
+  return { assignment, itineraries };
+};
+
 const assignedItineraryPath = (clientId, assignmentId) =>
   `/clients/${encodeURIComponent(clientId)}/itineraries/${encodeURIComponent(assignmentId)}`;
 

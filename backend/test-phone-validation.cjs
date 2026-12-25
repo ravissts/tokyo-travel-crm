@@ -41,6 +41,20 @@ test('frontend and backend apply the same required and optional phone rule', asy
   assert.equal(backend.isValidPhoneNumber('', true), false);
 });
 
+test('hotel phone validation accepts Japanese formats on both frontend and backend', async () => {
+  const frontend = await import('../frontend/src/utils/phoneNumber.js');
+  for (const validator of [frontend.isValidHotelPhoneNumber, backend.isValidHotelPhoneNumber]) {
+    for (const number of ['03-1234-5678', '+81 3 1234 5678', '09012345678', '+81 90 1234 5678', '0120-123-456', '0800-123-4567', '050-1234-5678', '1234567890']) {
+      assert.equal(validator(number, true), true, number);
+    }
+    for (const number of ['+81 03-1234-5678', '+81 90 1234 567', '+82 90 1234 5678', '090-1234-abcd']) {
+      assert.equal(validator(number), false, number);
+    }
+    assert.equal(validator(''), true);
+    assert.equal(validator('', true), false);
+  }
+});
+
 test('phone input rejects extra digits and formatted edits without committing a partial value', async () => {
   const { phoneInputProps, phoneNumberMessage } = await import('../frontend/src/utils/phoneNumber.js');
   let value = '';
@@ -132,6 +146,20 @@ test('client, hotel, transportation and voucher create and update APIs reject in
     response = await send('POST', '/transport', transportData); assert.equal(response.status, 201);
     response = await send('POST', '/transport', { ...transportData, supplierContact: '1234567890', details: { driverContactNumber: '0987654321' } }); assert.equal(response.status, 201);
     response = await send('POST', '/vouchers', voucherData); assert.equal(response.status, 201);
+    for (const number of ['03-1234-5678', '+81 90 1234 5678']) {
+      response = await send('POST', '/hotels', { ...hotelData, contactNumber: number });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).hotel.contactNumber, number);
+      response = await send('PATCH', '/hotels/' + id, { contactNumber: number });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).hotel.contactNumber, number);
+      response = await send('POST', '/vouchers', { ...voucherData, hotelPhone: number });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).voucher.hotelPhone, number);
+      response = await send('PATCH', '/vouchers/' + id, { __v: 0, hotelPhone: number });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).voucher.hotelPhone, number);
+    }
     response = await send('PATCH', '/vouchers/' + id, { __v: 0, hotelPhone: '1234567890' }); assert.equal(response.status, 200);
     response = await send('PATCH', '/vouchers/' + id, { __v: 0, leadGuest: 'Updated Guest' });
     assert.equal(response.status, 200);

@@ -3,21 +3,30 @@ const jwt = require("jsonwebtoken");
 const { isObjectIdOrHexString } = require("mongoose");
 const Client = require("../models/Client");
 const ClientAssignedItinerary = require("../models/ClientAssignedItinerary");
+const Itinerary = require("../models/Itinerary");
 
 const audience = "tokio-travel-client-share";
 const signingKey = () => createHmac("sha256", process.env.JWT_SECRET).update(audience).digest();
 const profileFields = "clientId fullName email mobileNumber alternateNumber city address numberOfAdults numberOfChildren numberOfInfants assignedAgent status specialRequirements createdAt";
 
-const loadClientReport = async (clientId) => {
+const loadClientReport = async (clientId, { requireExistingMaster = false } = {}) => {
   const client = await Client.findOne({ _id: clientId, isDeleted: false })
     .select(profileFields).populate("assignedAgent", "name -_id").lean();
   if (!client) return null;
- const itineraries = await ClientAssignedItinerary.find({ clientId })
-  .select("-clientId -masterItineraryId -revision -__v")
-  .populate("hotelNights.hotelId")
-  .populate("hotelNights.rooming.mealPlanId")
-  .sort({ _id: 1 })
-  .lean();
+  const assignments = await ClientAssignedItinerary.find({ clientId })
+    .select(requireExistingMaster ? "-clientId -revision -__v" : "-clientId -masterItineraryId -revision -__v")
+    .populate("hotelNights.hotelId")
+    .populate("hotelNights.rooming.mealPlanId")
+    .sort({ _id: 1 })
+    .lean();
+  if (!requireExistingMaster || !assignments.length) return { client, itineraries: assignments };
+
+  const masterIds = assignments.map(({ masterItineraryId }) => masterItineraryId);
+  const masters = await Itinerary.find({ _id: { $in: masterIds }, isDeleted: { $ne: true } }).select("_id").lean();
+  const existingMasterIds = new Set(masters.map(({ _id }) => String(_id)));
+  const itineraries = assignments
+    .filter(({ masterItineraryId }) => existingMasterIds.has(String(masterItineraryId)))
+    .map(({ masterItineraryId, ...assignment }) => assignment);
   return { client, itineraries };
 };
 
@@ -52,7 +61,7 @@ const getPublicClientReport = async (req, res) => {
 
   if (!client) return notFound(res);
 
-  const data = await loadClientReport(client._id);
+  const data = await loadClientReport(client._id, { requireExistingMaster: true });
 
   if (!data) return notFound(res);
 

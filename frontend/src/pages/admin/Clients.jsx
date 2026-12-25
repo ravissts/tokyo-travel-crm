@@ -21,7 +21,7 @@ import {
   getClients,
   deleteClient,
   assignClientItinerary,
-  getClientById,
+  prepareLegacyItineraryForEdit,
   getClientItinerary,
 } from "../../services/clientService";
 import { getItineraries } from "../../services/itineraryService";
@@ -110,6 +110,7 @@ function ClientItineraries({ client, onAssigned, onUpdated }) {
   }, [open]);
 
   const assigned = client.itineraries ?? [];
+  const latest = assigned.findLast(({ assignmentId }) => assignmentId) ?? assigned.at(-1);
   const assignedIds = new Set(assigned.map(({ masterItineraryId, _id }) => masterItineraryId ?? _id));
   const pickerId = "client-itinerary-" + client._id;
   const toggle = () => {
@@ -144,18 +145,8 @@ function ClientItineraries({ client, onAssigned, onUpdated }) {
 
     setOpening(true);
     setError("");
-    const masterId = itinerary.masterItineraryId;
     try {
-      let itineraries;
-      try {
-        ({ itineraries } = await assignClientItinerary(client._id, masterId));
-      } catch (requestError) {
-        if (requestError.response?.status !== 409) throw requestError;
-        const { client: updatedClient } = await getClientById(client._id);
-        itineraries = updatedClient.itineraries;
-      }
-      const assignment = itineraries.find((item) => item.masterItineraryId === masterId && item.assignmentId);
-      if (!assignment) throw new Error("Unable to open the assigned itinerary.");
+      const { assignment, itineraries } = await prepareLegacyItineraryForEdit(client._id, itinerary.masterItineraryId);
       onAssigned(client._id, itineraries);
       setEditingId(assignment.assignmentId);
     } catch (requestError) {
@@ -166,28 +157,29 @@ function ClientItineraries({ client, onAssigned, onUpdated }) {
   };
 
   return (
-    <div className="grid min-w-36 gap-2">
-      {assigned.length > 0 && (
-        <ul className="max-w-56 space-y-1 text-sm text-slate-700">
-          {assigned.map((itinerary) => (
-            <li key={itinerary._id} className="flex items-center gap-2">
-              <span className="min-w-0 wrap-anywhere">{itineraryName(itinerary)}</span>
-              {(itinerary.assignmentId || (itinerary.masterItineraryId && !itinerary.unavailable)) && (
-                <button type="button" title="Edit Assigned Itinerary"
-                  aria-label={"Edit " + itineraryName(itinerary) + " for " + client.fullName}
-                  disabled={saving || opening} onClick={() => edit(itinerary)}
-                  className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50">
-                  <Pencil size={14} aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+    <div className="grid min-w-28 gap-1">
+      {latest && (
+        <div className="flex max-w-56 items-center gap-1.5 text-sm leading-tight text-slate-700">
+          <span className="min-w-0 wrap-anywhere">{itineraryName(latest)}</span>
+          {(latest.assignmentId || (latest.masterItineraryId && !latest.unavailable)) && (
+            <button type="button" title="Edit Assigned Itinerary"
+              aria-label={"Edit " + itineraryName(latest) + " for " + client.fullName}
+              disabled={saving || opening} onClick={() => edit(latest)}
+                  className="grid size-8 shrink-0 place-items-center rounded-md bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 md:size-7">
+              <Pencil size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
-      <button type="button" aria-expanded={open} aria-controls={open ? pickerId : undefined} disabled={saving}
-        onClick={toggle} className="inline-flex min-h-9 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#cce3e9] bg-[#E9F6F9] px-2.5! text-xs font-semibold text-[#063d54] hover:bg-[#dceff4] disabled:opacity-50">
-        <Plus size={15} aria-hidden="true" /> Add Itinerary
-      </button>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" aria-expanded={open} aria-controls={open ? pickerId : undefined} disabled={saving}
+          onClick={toggle} className="inline-flex min-h-8 w-fit items-center gap-1 whitespace-nowrap rounded-md border border-[#cce3e9] bg-[#E9F6F9] px-2! text-xs font-semibold text-[#063d54] hover:bg-[#dceff4] disabled:opacity-50 md:min-h-7">
+          <Plus size={14} aria-hidden="true" /> Add Itinerary
+        </button>
+        <span className="whitespace-nowrap rounded-full bg-slate-100 px-2! py-0.5! text-xs font-medium text-slate-600">
+          {assigned.length} assigned
+        </span>
+      </div>
       {open && (
         <div id={pickerId} className="grid max-w-56 gap-2">
           {options === null ? <p role="status" className="text-xs">Loading itineraries...</p> : options.length > 0 ? (
@@ -568,14 +560,14 @@ function Clients() {
               <table aria-label="Client records" role="table" className="w-full min-w-[56rem] text-left">
 
                 <thead role="rowgroup" className="bg-[#E9F6F9]">
-                  <tr role="row" className="text-xs uppercase tracking-wide text-gray-500">
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Client</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Contact</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Itineraries</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Assigned Agent</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Status</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! font-semibold">Created Date</th>
-                    <th scope="col" role="columnheader" className="px-3! py-3! text-center font-semibold">
+                  <tr role="row" className="text-xs leading-tight uppercase tracking-wide text-gray-500">
+                    <th scope="col" role="columnheader" className="min-w-28 px-2! py-2! font-semibold">Client</th>
+                    <th scope="col" role="columnheader" className="min-w-36 px-2! py-2! font-semibold">Contact</th>
+                    <th scope="col" role="columnheader" className="px-2! py-2! font-semibold">Itineraries</th>
+                    <th scope="col" role="columnheader" className="px-2! py-2! font-semibold">Assigned Agent</th>
+                    <th scope="col" role="columnheader" className="px-2! py-2! font-semibold">Status</th>
+                    <th scope="col" role="columnheader" className="px-2! py-2! font-semibold">Created Date</th>
+                    <th scope="col" role="columnheader" className="px-2! py-2! text-center font-semibold">
                       Actions
                     </th>
                   </tr>
@@ -609,52 +601,52 @@ function Clients() {
                     clients.map((client) => (
                       <tr
                         key={client._id}
-                        role="row" className="hover:bg-slate-50"
+                        role="row" className="leading-tight hover:bg-slate-50"
                       >
-                        <td role="cell" className="px-3! py-3! align-middle">
-                          <p className="max-w-48 wrap-anywhere font-semibold text-[#063d54]">
+                        <td role="cell" className="px-2! py-1.5! align-middle">
+                          <p className="max-w-48 wrap-anywhere text-sm font-semibold text-[#063d54]">
                             {client.fullName}
                           </p>
 
-                          <p className="mt-1! text-xs text-slate-600">
+                          <p className="mt-0.5! text-xs text-slate-600">
                             {client.clientId}
                           </p>
                         </td>
 
-                        <td role="cell" className="px-3! py-3! align-middle">
+                        <td role="cell" className="px-2! py-1.5! align-middle">
                           <p className="max-w-52 wrap-anywhere text-sm text-gray-700">
                             {client.email}
                           </p>
 
-                          <p className="mt-1! text-xs text-slate-600">
+                          <p className="mt-0.5! text-xs text-slate-600">
                             {client.mobileNumber}
                           </p>
                         </td>
 
-                        <td role="cell" className="px-3! py-3! align-middle text-sm text-gray-600">
+                        <td role="cell" className="px-2! py-1.5! align-middle text-sm text-gray-600">
                           <ClientItineraries client={client} onAssigned={applyItineraries} onUpdated={applyItineraryUpdate} />
                         </td>
 
-                        <td role="cell" className="px-3! py-3! align-middle text-sm text-gray-600">
+                        <td role="cell" className="px-2! py-1.5! align-middle text-sm text-gray-600">
                           {client.assignedAgent?.name || "Admin"}
                         </td>
 
-                        <td role="cell" className="px-3! py-3! align-middle">
+                        <td role="cell" className="px-2! py-1.5! align-middle">
                           <span
-                            className={`inline-flex whitespace-nowrap rounded-full px-2.5! py-1! text-xs font-semibold ${getStatusStyle(client.status)}`}
+                            className={`inline-flex whitespace-nowrap rounded-full px-2! py-0.5! text-xs font-semibold ${getStatusStyle(client.status)}`}
                           >
                             {formatStatus(client.status)}
                           </span>
                         </td>
 
-                        <td role="cell" className="px-3! py-3! align-middle text-sm text-slate-600">
-                          <div className="grid grid-cols-[max-content_max-content] items-center gap-x-2">
+                        <td role="cell" className="px-2! py-1.5! align-middle text-sm text-slate-600">
+                          <div className="grid grid-cols-[max-content_max-content] items-center gap-x-1.5">
                             <span className="whitespace-nowrap">{formatDate(client.createdAt)}</span>
                             <ClientReportActions clientId={client._id} name={client.fullName} />
                           </div>
                         </td>
 
-                        <td role="cell" className="px-3! py-3!">
+                        <td role="cell" className="px-2! py-1.5!">
                           <div className="flex items-center justify-center gap-1">
 
                             {/* View */}
@@ -664,7 +656,7 @@ function Clients() {
                               onClick={() =>
                                 navigate(`/admin/clients/${client._id}`)
                               }
-                              className="grid size-11 place-items-center rounded-lg bg-blue-50 text-blue-700 2xl:size-9 transition hover:bg-blue-100"
+                              className="grid size-10 place-items-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100 md:size-8"
                             >
                               <Eye size={17} />
                             </button>
@@ -676,7 +668,7 @@ function Clients() {
                               onClick={() =>
                                 navigate(`/admin/clients/${client._id}/edit`)
                               }
-                              className="grid size-11 place-items-center rounded-lg bg-amber-50 text-amber-800 2xl:size-9 transition hover:bg-amber-100"
+                              className="grid size-10 place-items-center rounded-md bg-amber-50 text-amber-800 transition hover:bg-amber-100 md:size-8"
                             >
                               <Pencil size={17} />
                             </button>
@@ -687,7 +679,7 @@ function Clients() {
                               title="Delete Client"
                               disabled={deletingId === client._id}
                               onClick={() => handleDeleteClient(client)}
-                              className="grid size-11 place-items-center rounded-lg bg-red-50 text-red-700 2xl:size-9 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="grid size-10 place-items-center rounded-md bg-red-50 text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40 md:size-8"
                             >
                               {deletingId === client._id ? (
                                 <span className="text-xs">...</span>

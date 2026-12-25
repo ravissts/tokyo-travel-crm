@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { getHotels } from "../../../services/hotelService";
-import { getMealPlans } from "../../../services/mealPlanService";
 import { createVoucher, updateVoucher } from "../../../services/voucherService";
 import { buttonClass, cardClass, gridClass, inputClass, primaryClass, RichDescription } from "../itinerary/ItineraryFields";
+import { mealTypes } from "../itinerary/ItineraryDayCard";
 import VoucherPage, { voucherPath } from "./VoucherPage";
 import VoucherRecord from "./VoucherRecord";
 import { countGuests, guestTypeLabels, guestTypes, nightsBetween, richSections } from "./voucherContent";
 import { blankRoom, initialGuestAllocation } from "./voucherGuestForm";
-import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../../utils/phoneNumber";
+import { isValidHotelPhoneNumber, hotelPhoneNumberMessage } from "../../../utils/phoneNumber";
 import useSaveNavigation from "../../../utils/useSaveNavigation";
 
 const hotelFields = [
@@ -20,24 +20,49 @@ const hotelFields = [
   ["bookingReference", "Booking Reference", 250],
 ];
 const initialCounts = { adults: 1, children: 0, infants: 0 };
+const maxRooms = 100;
+const mealOptions = mealTypes.map(([, label]) => label);
 
-function Field({ label, value, onChange, type = "text", required, maxLength, list }) {
-  const phoneInput = useRef(null);
+function Field({ label, value, onChange, type = "text", required, maxLength, onBlur, min = 0, max = 999 }) {
   const changeValue = (event) => onChange(event.target.value);
-  useEffect(() => {
-    if (type === "tel") phoneInput.current?.setCustomValidity("");
-  }, [type, value]);
   return (
     <label className="block min-w-0">
       <span className="mb-1.5! block text-sm font-semibold text-slate-800">{label}{required && " *"}</span>
       {type === "textarea" ? (
         <textarea className={inputClass} value={value ?? ""} onChange={(event) => onChange(event.target.value)} rows={3} maxLength={maxLength} required={required} />
       ) : (
-        <input ref={type === "tel" ? phoneInput : undefined} className={inputClass} type={type} value={value ?? ""}
-          {...(type === "tel" ? phoneInputProps(changeValue) : { onChange: changeValue })}
-          required={required} maxLength={maxLength} min={type === "number" ? 0 : undefined} max={type === "number" ? 999 : undefined} list={list} />
+        <input className={inputClass} type={type} value={value ?? ""} onChange={changeValue}
+          onBlur={onBlur} required={required} maxLength={maxLength} min={type === "number" ? min : undefined} max={type === "number" ? max : undefined} />
       )}
     </label>
+  );
+}
+
+function RoomMeals({ value = "", onChange }) {
+  const saved = (value ?? "").split(/\s*(?:[,;+/&|]|\band\b)\s*/i).map((item) => item.trim().toLowerCase()).filter(Boolean);
+  const selected = new Set(mealOptions.filter((meal) => saved.includes(meal.toLowerCase())));
+  const hasLegacyMeal = saved.some((item) => !mealOptions.some((meal) => meal.toLowerCase() === item));
+
+  const toggle = (meal, checked) => {
+    if (checked) selected.add(meal);
+    else selected.delete(meal);
+    onChange(mealOptions.filter((option) => selected.has(option)).join(", "));
+  };
+
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5! text-sm font-semibold text-slate-800">Meal Type *</legend>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        {mealOptions.map((meal) => (
+          <label key={meal} className="flex items-center gap-1.5 text-sm text-slate-800">
+            <input type="checkbox" className="size-4 accent-[#073F52]" checked={selected.has(meal)}
+              onChange={(event) => toggle(meal, event.target.checked)} />
+            {meal}
+          </label>
+        ))}
+      </div>
+      {hasLegacyMeal && <p className="wrap-anywhere text-xs text-slate-600">Previously saved: {value}. Selecting a meal replaces this value.</p>}
+    </fieldset>
   );
 }
 
@@ -62,9 +87,11 @@ function Counts({ values, onChange }) {
 
 function VoucherFields({ voucher }) {
   const finishSave = useSaveNavigation();
-  const roomKey = useRef(voucher?.rooms.length ?? 1);
+  const roomKey = useRef(voucher?.rooms.length ?? 0);
   const submitting = useRef(false);
   const [fields, setFields] = useState(() => ({ ...initialCounts, ...voucher, ...initialGuestAllocation(voucher) }));
+  const [roomCount, setRoomCount] = useState(() => voucher?.rooms.length ? String(voucher.rooms.length) : "");
+  const [roomNotice, setRoomNotice] = useState("");
   const guestId = useRef(Math.max(0, ...fields.guests.map(({ id }) => id)) + 1);
   const [masters, setMasters] = useState({});
   const [saving, setSaving] = useState(false);
@@ -72,12 +99,10 @@ function VoucherFields({ voucher }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.allSettled([getHotels({}, controller.signal), getMealPlans({ status: "active" }, controller.signal)]).then(([hotels, meals]) => {
-      if (!controller.signal.aborted) setMasters({
-        hotels: hotels.value?.hotels,
-        meals: meals.value?.mealPlans,
-        error: hotels.status === "rejected" || meals.status === "rejected",
-      });
+    getHotels({}, controller.signal).then(({ hotels }) => {
+      if (!controller.signal.aborted) setMasters({ hotels });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMasters({ error: true });
     });
     return () => controller.abort();
   }, []);
@@ -93,11 +118,41 @@ function VoucherFields({ voucher }) {
       hotelPhone: hotel.contactNumber, hotelEmail: hotel.email,
     }));
   };
-  const addRoom = () => {
-    const key = roomKey.current++;
-    setFields((current) => ({ ...current, rooms: [...current.rooms, { ...blankRoom, key }] }));
+  const updateRooms = (rooms, removed = []) => {
+    const guestCount = removed.reduce((total, room) => total + room.guestIds.length, 0);
+    const guestNote = guestCount
+      ? `${guestCount} ${guestCount === 1 ? "guest is" : "guests are"} now unassigned and can be reassigned.`
+      : "";
+    if (removed.some((room) => room.guestIds.length || room.category || room.mealType)) {
+      const warning = guestCount
+        ? " Guests in removed rooms will move back to the unassigned list."
+        : "";
+      if (!window.confirm(`Remove ${removed.length} ${removed.length === 1 ? "room" : "rooms"} and discard the room details?${warning}`)) {
+        setRoomCount(String(fields.rooms.length));
+        return;
+      }
+    }
+    setRoomCount(String(rooms.length));
+    setFields((current) => ({ ...current, rooms }));
+    setRoomNotice(guestNote);
   };
-  const removeRoom = (id) => setFields((current) => ({ ...current, rooms: current.rooms.filter((room) => room.key !== id) }));
+
+  const resizeRooms = (count) => {
+    if (!Number.isInteger(count) || count < 1 || count > maxRooms || count === fields.rooms.length) return;
+    if (count < fields.rooms.length) {
+      updateRooms(fields.rooms.slice(0, count), fields.rooms.slice(count));
+      return;
+    }
+    const added = Array.from({ length: count - fields.rooms.length }, () => ({ ...blankRoom, key: roomKey.current++ }));
+    updateRooms([...fields.rooms, ...added]);
+  };
+
+  const changeRoomCount = (value) => {
+    setRoomCount(value);
+    const count = Number(value);
+    // Wait until the edit is complete before removing rooms.
+    if (count > fields.rooms.length) resizeRooms(count);
+  };
   const addGuest = () => {
     const id = guestId.current++;
     setFields((current) => ({ ...current, guests: [...current.guests, { id, fullName: "", type: "adult" }] }));
@@ -118,15 +173,24 @@ function VoucherFields({ voucher }) {
   const guestById = new Map(guestOptions.map((guest) => [guest.id, guest]));
   const unassigned = guestOptions.filter(({ id }) => !allocated.has(id));
   const enteredCounts = countGuests(fields.guests);
-  const leadGuest = fields.leadGuest ?? fields.guests[0].fullName;
+  const leadGuest = fields.leadGuest ?? "";
   const namesAndCounts = (record) => Object.fromEntries(Object.keys(guestTypes).map((key) => [key, Number(record[key])]));
   const nights = nightsBetween(fields.checkIn, fields.checkOut);
 
   async function save(event) {
     event.preventDefault();
     if (submitting.current) return;
-    if (!isValidPhoneNumber(fields.hotelPhone, true)) {
-      setError("Telephone: " + phoneNumberMessage);
+    const count = Number(roomCount);
+    if (!Number.isInteger(count) || count < 1 || count > maxRooms) {
+      setError(`Enter between 1 and ${maxRooms} rooms.`);
+      return;
+    }
+    if (count !== fields.rooms.length) {
+      resizeRooms(count);
+      return;
+    }
+    if (!isValidHotelPhoneNumber(fields.hotelPhone, true)) {
+      setError("Telephone: " + hotelPhoneNumberMessage);
       return;
     }
     const totals = namesAndCounts(fields);
@@ -136,6 +200,10 @@ function VoucherFields({ voucher }) {
     }
     if (unassigned.length || fields.rooms.some((room) => !room.guestIds.length)) {
       setError("Assign every guest to a room and add at least one guest to each room.");
+      return;
+    }
+    if (fields.rooms.some((room) => !room.mealType?.trim())) {
+      setError("Select at least one meal for each room.");
       return;
     }
     submitting.current = true;
@@ -176,7 +244,7 @@ function VoucherFields({ voucher }) {
               </select>
             </label>
           )}
-          {masters.error && <p role="status" className="text-sm text-slate-600">Some master records could not be loaded. You can enter hotel and meal details directly.</p>}
+          {masters.error && <p role="status" className="text-sm text-slate-600">Hotel records could not be loaded. You can enter hotel details directly.</p>}
           <div className={gridClass}>
             {hotelFields.map(([key, label, limit, type, required = true]) => (
               <Field key={key} label={label} maxLength={limit} type={type} required={required} value={fields[key]} onChange={(value) => setField(key, value)} />
@@ -216,15 +284,16 @@ function VoucherFields({ voucher }) {
           <div className={gridClass}>
             <Field label="Check in Date" type="date" required value={fields.checkIn} onChange={(value) => setField("checkIn", value)} />
             <Field label="Check out Date" type="date" required value={fields.checkOut} onChange={(value) => setField("checkOut", value)} />
+            <Field label="No of Rooms" type="number" min={1} max={maxRooms} required value={roomCount}
+              onChange={changeRoomCount} onBlur={() => resizeRooms(Number(roomCount))} />
           </div>
           <div className="flex flex-wrap gap-6 text-sm font-semibold text-slate-700">
             <span>No of Nights: {nights > 0 ? nights : "—"}</span>
-            <span>No of Rooms: {fields.rooms.length}</span>
           </div>
         </FormSection>
         <FormSection title="Room Allocation">
           <p className="text-sm text-slate-600">{unassigned.length} of {fields.guests.length} guests left to assign.</p>
-          <datalist id="voucher-meal-types">{masters.meals?.map((meal) => <option key={meal._id} value={meal.name} />)}</datalist>
+          {roomNotice && <p role="status" className="text-sm text-slate-600">{roomNotice}</p>}
           {fields.rooms.map((room, index) => (
             <fieldset key={room.key} className="grid min-w-0 gap-4 rounded-xl border border-slate-200 p-4!">
               <legend className="px-2! text-sm font-semibold text-[#063d54]">Room {index + 1}</legend>
@@ -247,12 +316,16 @@ function VoucherFields({ voucher }) {
               </label>
               <div className={gridClass}>
                 <Field label="Room Category" required maxLength={250} value={room.category} onChange={(value) => setRoom(room.key, "category", value)} />
-                <Field label="Meal Type" list="voucher-meal-types" required maxLength={250} value={room.mealType} onChange={(value) => setRoom(room.key, "mealType", value)} />
+                <RoomMeals value={room.mealType} onChange={(value) => setRoom(room.key, "mealType", value)} />
               </div>
-              {fields.rooms.length > 1 && <button type="button" className={buttonClass + " w-fit"} onClick={() => removeRoom(room.key)}><Trash2 size={16} aria-hidden="true" /> Remove Room {index + 1}</button>}
+              {fields.rooms.length > 1 && <button type="button" className={buttonClass + " w-fit"}
+                onClick={() => updateRooms(fields.rooms.filter(({ key }) => key !== room.key), [room])}>
+                <Trash2 size={16} aria-hidden="true" /> Remove Room {index + 1}
+              </button>}
             </fieldset>
           ))}
-          <button type="button" className={buttonClass + " w-fit"} disabled={fields.rooms.length >= 100} onClick={addRoom}><Plus size={17} aria-hidden="true" /> Add Room</button>
+          <button type="button" className={buttonClass + " w-fit"} disabled={fields.rooms.length >= maxRooms}
+            onClick={() => resizeRooms(fields.rooms.length + 1)}><Plus size={17} aria-hidden="true" /> Add Room</button>
         </FormSection>
         {richSections.map(([key, label]) => (
           <section key={key} className={cardClass} inert={saving}>
