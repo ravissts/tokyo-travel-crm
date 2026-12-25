@@ -6,7 +6,7 @@ import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { createHotel } from "../../services/hotelService";
 import HotelImageFields, { isHotelImageUrl } from "./HotelImageFields";
-import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import { isValidHotelPhoneNumber, hotelPhoneNumberMessage } from "../../utils/phoneNumber";
 import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const HotelDescriptionEditor = lazy(() => import("./HotelDescriptionEditor"));
@@ -16,13 +16,14 @@ export const hotelCategories = ["Budget", "Standard", "Deluxe", "Luxury"];
 const inputClass =
   "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5! py-2.5! text-base text-slate-900 outline-none transition-colors placeholder:text-slate-500 focus:border-[#063d54] focus:ring-4 focus:ring-[#063d54]/10 sm:text-sm";
 const labelClass = "mb-2! block text-sm font-semibold text-slate-800";
+const contactErrorPrefix = "Contact Number: ";
 
 const fields = [
   { name: "hotelName", label: "Hotel Name", required: true },
   { name: "address", label: "Address", required: true },
   { name: "destinationCity", label: "Destination City" },
   { name: "location", label: "Location", placeholder: "Jaipur, Rajasthan, India" },
-  { name: "contactNumber", label: "Contact Number", type: "tel" },
+  { name: "contactNumber", label: "Contact Number", type: "tel", placeholder: "03-1234-5678 or +81 90 1234 5678" },
   { name: "email", label: "Email", type: "email" },
   { name: "googleMapsUrl", label: "Google Maps URL", type: "url" },
 ];
@@ -40,11 +41,15 @@ export function HotelForm({ hotel, onSave }) {
   const [imageUrl, setImageUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const contactError = error.startsWith(contactErrorPrefix) ? error.slice(contactErrorPrefix.length) : "";
   const backPath = hotel ? `/admin/hotels/${hotel._id}` : "/admin/hotels";
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === "contactNumber" && isValidHotelPhoneNumber(value)) {
+      setError((current) => current.startsWith(contactErrorPrefix) ? "" : current);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -61,8 +66,8 @@ export function HotelForm({ hotel, onSave }) {
       return;
     }
 
-    if (!isValidPhoneNumber(formData.contactNumber)) {
-      setError("Contact Number: " + phoneNumberMessage);
+    if (!isValidHotelPhoneNumber(formData.contactNumber)) {
+      setError(contactErrorPrefix + hotelPhoneNumberMessage);
       return;
     }
 
@@ -117,11 +122,16 @@ export function HotelForm({ hotel, onSave }) {
                 type={type}
                 name={name}
                 value={formData[name]}
-                {...(type === "tel" ? phoneInputProps(handleChange) : { onChange: handleChange })}
-                className={inputClass}
+                onChange={handleChange}
+                className={inputClass + " aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-500/15"}
                 placeholder={placeholder}
                 required={required}
+                aria-invalid={name === "contactNumber" && Boolean(contactError) ? true : undefined}
+                aria-describedby={name === "contactNumber" && contactError ? "hotel-contact-error" : undefined}
               />
+              {name === "contactNumber" && contactError && (
+                <p id="hotel-contact-error" role="alert" className="mt-1.5! text-sm text-red-700">{contactError}</p>
+              )}
             </div>
           ))}
 
@@ -154,7 +164,7 @@ export function HotelForm({ hotel, onSave }) {
         <HotelImageFields images={images} setImages={setImages} files={files} setFiles={setFiles} imageUrl={imageUrl} setImageUrl={setImageUrl} />
       </section>
 
-      {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
+      {error && !contactError && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-3">
         <Link to={backPath} className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4! py-2.5! text-sm font-semibold text-[#063d54] hover:bg-[#E9F6F9]">
           Cancel

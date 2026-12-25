@@ -1,7 +1,7 @@
 const { isObjectIdOrHexString, Types } = require("mongoose");
 const Voucher = require("../models/Voucher");
 const { richFields, maxRichTextLength, voucherResponse, sanitizeVoucherText } = require("../utils/voucherRichText");
-const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
+const { isValidHotelPhoneNumber, hotelPhoneNumberMessage } = require("../utils/phoneNumber");
 const { isValidEmailAddress } = require("../utils/emailAddress");
 
 const counts = ["adults", "children", "infants"];
@@ -159,8 +159,8 @@ async function createVoucher(req, res) {
 }
 
 function validateHotelPhone(value) {
-  if (typeof value !== "string" || !isValidPhoneNumber(value, true)) {
-    throw invalid("Telephone: " + phoneNumberMessage);
+  if (typeof value !== "string" || !isValidHotelPhoneNumber(value, true)) {
+    throw invalid("Telephone: " + hotelPhoneNumberMessage);
   }
 }
 

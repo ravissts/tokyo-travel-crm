@@ -11,7 +11,7 @@ export function readAdminRange() {
   };
 }
 
-function AdminHeader({ dashboard = false, onRangeChange }) {
+function AdminHeader({ dashboard = false, onRangeChange, rangeLabel }) {
   const [{ startDate, endDate }, setRange] = useState(readAdminRange);
 
   function updateRange(start, end) {
@@ -58,7 +58,7 @@ function AdminHeader({ dashboard = false, onRangeChange }) {
 
         <div id="admin-date-range" popover="auto"
           className="fixed inset-auto! top-20! right-6! rounded-xl border border-slate-200 bg-white p-4! text-sm text-slate-700 shadow-xl">
-          <p className="font-semibold">{onRangeChange ? "Client creation dates" : "Date Range"}</p>
+          <p className="font-semibold">{rangeLabel ?? (onRangeChange ? "Client creation dates" : "Date Range")}</p>
           <label className="mt-3! block">Start date
             <input type="date" value={startDate} max={endDate || undefined}
               onChange={(event) => updateRange(event.target.value, endDate)}

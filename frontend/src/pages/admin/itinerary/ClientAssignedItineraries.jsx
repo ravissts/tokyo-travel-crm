@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { getClientItinerary } from "../../../services/clientService";
+import { Link, useNavigate } from "react-router-dom";
+import { getClientItinerary, prepareLegacyItineraryForEdit } from "../../../services/clientService";
+import ClientReportActions from "../ClientReportActions";
 import { DayDetails, Images, Values } from "../ItineraryDetails";
 import { buttonClass, cardClass, isImageUrl, RichDescription } from "./ItineraryFields";
 import ItineraryFlights from "./ItineraryFlights";
@@ -88,8 +90,49 @@ function Accommodation({ stays }) {
   );
 }
 
-export function AssignedItineraryCards({ result, focusedHash }) {
+const assignedEditPath = (clientId, assignmentId) =>
+  `/admin/clients/${encodeURIComponent(clientId)}/itineraries/${encodeURIComponent(assignmentId)}/edit`;
+
+function LegacyAssignmentCard({ clientId, itinerary }) {
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+  const name = itinerary.itineraryName || "Untitled itinerary";
+
+  const edit = async () => {
+    setOpening(true);
+    setError("");
+    try {
+      const { assignment } = await prepareLegacyItineraryForEdit(clientId, itinerary.masterItineraryId);
+      navigate(assignedEditPath(clientId, assignment.assignmentId));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to open the assigned itinerary.");
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  return (
+    <article className={cardClass + " grid gap-3"}>
+      <h3 className="wrap-anywhere text-lg font-semibold text-[#073F52]">{name}</h3>
+      {itinerary.unavailable ? <p className="text-sm text-slate-600">Itinerary details are unavailable.</p> : (
+        <>
+          <div className="flex flex-wrap items-start gap-2">
+            <Link className={buttonClass} to={`/admin/itineraries/${encodeURIComponent(itinerary.masterItineraryId)}`}>View Details</Link>
+            <button type="button" className={buttonClass} onClick={edit} disabled={opening}>{opening ? "Opening…" : "Edit"}</button>
+            <button type="button" className={buttonClass} disabled>Share</button>
+          </div>
+          <p className="text-sm text-slate-600">Open Edit to prepare this older assignment for sharing.</p>
+        </>
+      )}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </article>
+  );
+}
+
+export function AssignedItineraryCards({ result, focusedHash, clientId }) {
   const focusedCard = useRef(null);
+  const [expanded, setExpanded] = useState({});
   const { itineraries } = result;
 
   useEffect(() => {
@@ -101,12 +144,8 @@ export function AssignedItineraryCards({ result, focusedHash }) {
     const packageDetails = savedPackageDetails(itinerary);
     const cardId = `assigned-itinerary-${encodeURIComponent(itinerary._id)}`;
     const focused = focusedHash === `#${cardId}`;
-    return (
-      <details key={itinerary._id} id={cardId} open={focused || undefined} ref={focused ? focusedCard : undefined} className={cardClass + " scroll-mt-20"}>
-        <summary className="cursor-pointer wrap-anywhere text-lg font-semibold text-[#073F52]">
-          {itinerary.itineraryName || itinerary.title || "Untitled itinerary"}
-          <span className="ml-2! text-sm font-medium underline">View Details</span>
-        </summary>
+    const name = itinerary.itineraryName || itinerary.title || "Untitled itinerary";
+    const details = (
         <div className="mt-4! grid gap-5">
           <Values entries={[
             ["Itinerary ID", itinerary.itineraryId ?? itinerary._id],
@@ -137,7 +176,34 @@ export function AssignedItineraryCards({ result, focusedHash }) {
             </section>
           )}
         </div>
+    );
+
+    if (!clientId) return (
+      <details key={itinerary._id} id={cardId} className={cardClass + " scroll-mt-20"}>
+        <summary className="cursor-pointer wrap-anywhere text-lg font-semibold text-[#073F52]">
+          {name}
+          <span className="ml-2! text-sm font-medium underline">View Details</span>
+        </summary>
+        {details}
       </details>
+    );
+
+    const open = expanded[cardId] ?? focused;
+    const detailsId = cardId + "-details";
+    return (
+      <article key={itinerary._id} id={cardId} ref={focused ? focusedCard : undefined} className={cardClass + " scroll-mt-20"}>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h3 className="wrap-anywhere text-lg font-semibold text-[#073F52]">{name}</h3>
+          <div className="flex flex-wrap items-start gap-2">
+            <button type="button" className={buttonClass} aria-label={"View details for " + name}
+              aria-expanded={open} aria-controls={detailsId}
+              onClick={() => setExpanded((current) => ({ ...current, [cardId]: !open }))}>View Details</button>
+            <Link className={buttonClass} aria-label={"Edit " + name} to={assignedEditPath(clientId, itinerary._id)}>Edit</Link>
+            <ClientReportActions clientId={clientId} name={name} assignmentId={itinerary._id} />
+          </div>
+        </div>
+        <div id={detailsId} hidden={!open}>{details}</div>
+      </article>
     );
   });
 }
@@ -159,6 +225,7 @@ export default function ClientAssignedItineraries({ clientId, client, providedIt
   }, [clientId, itineraries, providedItineraries, retry]);
 
   const result = providedItineraries ? { itineraries: providedItineraries } : loaded;
+  const legacy = providedItineraries ? [] : (itineraries ?? []).filter(({ assignmentId }) => !assignmentId);
 
   return (
     <section aria-labelledby="client-assigned-itineraries" className="grid min-w-0 gap-4">
@@ -174,10 +241,11 @@ export default function ClientAssignedItineraries({ clientId, client, providedIt
                 onClick={() => { setResult(null); setRetry((value) => value + 1); }}>Try Again</button>
             </div>
           )}
-          {!result.failed && result.itineraries.length === 0 && (
+          {!result.failed && result.itineraries.length === 0 && legacy.length === 0 && (
             <p className={cardClass + " text-sm text-slate-600"}>No itineraries assigned to this client yet.</p>
           )}
-          <AssignedItineraryCards result={result} focusedHash={focusedHash} />
+          <AssignedItineraryCards result={result} focusedHash={focusedHash} clientId={providedItineraries ? undefined : clientId} />
+          {legacy.map((itinerary) => <LegacyAssignmentCard key={itinerary._id} clientId={clientId} itinerary={itinerary} />)}
         </>
       )}
     </section>

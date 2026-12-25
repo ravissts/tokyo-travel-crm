@@ -4,7 +4,7 @@ import { FileDown, Share2, X } from "lucide-react";
 import { getClientReport } from "../../services/clientService";
 import { buttonClass, inputClass, primaryClass } from "./itinerary/ItineraryFields";
 
-const iconButtonClass = "grid size-11 place-items-center rounded-lg bg-slate-100 text-[#063d54] transition hover:bg-slate-200 disabled:opacity-50 2xl:size-9";
+const iconButtonClass = "grid size-10 place-items-center rounded-md bg-slate-100 text-[#063d54] transition hover:bg-slate-200 disabled:opacity-50 md:size-8";
 
 const createSlug = (value = "") =>
   value
@@ -15,7 +15,7 @@ const createSlug = (value = "") =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-function ShareLinkDialog({ link, name, onClose }) {
+function ShareLinkDialog({ link, name, assignmentId, onClose }) {
   const dialog = useRef(null);
   const field = useRef(null);
   const [message, setMessage] = useState("");
@@ -66,7 +66,9 @@ function ShareLinkDialog({ link, name, onClose }) {
       </header>
 
       <p className="mb-3! text-sm text-slate-600">
-        Client itinerary link. Anyone with this link can view the client's details and itineraries.
+        {assignmentId
+          ? "Anyone with this link can open the selected itinerary."
+          : "Client itinerary link. Anyone with this link can view the client's details and itineraries."}
       </p>
 
       <input
@@ -91,7 +93,7 @@ function ShareLinkDialog({ link, name, onClose }) {
   );
 }
 
-export default function ClientReportActions({ clientId, name }) {
+export default function ClientReportActions({ clientId, name, assignmentId }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
@@ -115,6 +117,7 @@ export default function ClientReportActions({ clientId, name }) {
       const websiteUrl = import.meta.env.VITE_CLIENT_WEBSITE_URL ||
         (import.meta.env.DEV ? "http://localhost:5174" : window.location.origin);
       const url = new URL(`/tokiotravel/${createSlug(clientName)}/${encodeURIComponent(clientCode)}`, websiteUrl);
+      if (assignmentId) url.searchParams.set("itinerary", assignmentId);
       if (action === "pdf") url.hash = "print-itinerary";
 
       if (newTab && !newTab.closed) {
@@ -141,7 +144,7 @@ export default function ClientReportActions({ clientId, name }) {
   return (
     <>
       <div className="flex items-center gap-1">
-        <button
+        {!assignmentId && <button
           type="button"
           title="Export PDF"
           aria-label={"Export PDF for " + name}
@@ -151,7 +154,7 @@ export default function ClientReportActions({ clientId, name }) {
           onClick={() => run("pdf")}
         >
           {busy === "pdf" ? "…" : <FileDown size={17} aria-hidden="true" />}
-        </button>
+        </button>}
 
         <button
           type="button"
@@ -159,10 +162,10 @@ export default function ClientReportActions({ clientId, name }) {
           aria-label={"Share " + name}
           aria-busy={busy === "share"}
           disabled={Boolean(busy)}
-          className={iconButtonClass}
+          className={assignmentId ? buttonClass : iconButtonClass}
           onClick={() => run("share")}
         >
-          {busy === "share" ? "…" : <Share2 size={17} aria-hidden="true" />}
+          {busy === "share" ? "…" : assignmentId ? "Share" : <Share2 size={17} aria-hidden="true" />}
         </button>
       </div>
 
@@ -176,6 +179,7 @@ export default function ClientReportActions({ clientId, name }) {
         <ShareLinkDialog
           link={link}
           name={name}
+          assignmentId={assignmentId}
           onClose={() => setLink("")}
         />
       )}
