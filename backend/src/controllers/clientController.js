@@ -196,6 +196,21 @@ const createClient = async (req, res) => {
 
 const getClients = async (req, res) => {
   try {
+    const filter = { isDeleted: false };
+    const { createdFrom, createdBefore, creationCount } = req.query;
+    if (creationCount === "true" || createdFrom !== undefined || createdBefore !== undefined) {
+      const from = new Date(createdFrom);
+      const before = new Date(createdBefore);
+      if (typeof createdFrom !== "string" || typeof createdBefore !== "string" || !(from < before)) {
+        return res.status(400).json({ success: false, message: "Invalid creation date range" });
+      }
+      filter.createdAt = { $gte: from, $lt: before };
+    }
+    if (creationCount === "true") {
+      const total = await Client.countDocuments(filter);
+      return res.status(200).json({ success: true, total });
+    }
+
     const {
       search,
       status,
@@ -203,10 +218,6 @@ const getClients = async (req, res) => {
       page = 1,
       limit = 10,
     } = req.query;
-
-    const filter = {
-      isDeleted: false,
-    };
 
     // Search
     if (search) {

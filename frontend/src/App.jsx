@@ -4,6 +4,7 @@ import WhatsAppWidget from "./components/layout/WhatsAppWidget";
 
 import AdminLogin from "./pages/auth/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import Settings, { AdminManagement, UpdatePassword } from "./pages/admin/Settings";
 import Clients from "./pages/admin/Clients";
 import AddClient from "./pages/admin/AddClient";
 import ClientDetails from "./pages/admin/ClientDetails";
@@ -61,6 +62,11 @@ function App() {
         <Route path="/admin/clients/:id/edit" element={<EditClient />} />
 
         <Route element={<AdminItineraryRoutes />}>
+          <Route path="/admin/settings" element={<Settings />}>
+            <Route index element={<Navigate to="admin-management" replace />} />
+            <Route path="admin-management" element={<AdminManagement />} />
+            <Route path="update-password" element={<UpdatePassword />} />
+          </Route>
           <Route path="/admin/itineraries" element={<ItineraryList />} />
           <Route path="/admin/itineraries/create" element={<CreateItinerary />} />
           <Route path="/admin/itineraries/:id/edit" element={<CreateItinerary />} />
