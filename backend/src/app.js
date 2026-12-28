@@ -45,6 +45,12 @@ const frontendEntry = path.join(frontend, "index.html");
 
 if (existsSync(frontendEntry)) {
   app.use(express.static(frontend, { index: false }));
+  const itineraryEntry = path.join(frontend, "tokiotravel", "index.html");
+  if (existsSync(itineraryEntry)) {
+    app.get("/tokiotravel/:slug/:clientCode", (req, res) => {
+      res.sendFile(itineraryEntry);
+    });
+  }
   app.get(["/", "/admin", "/admin/*path", "/share/client"], (req, res) => {
     res.sendFile(frontendEntry);
   });
