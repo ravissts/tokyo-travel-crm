@@ -38,3 +38,12 @@ export function phoneInputProps(onChange) {
     },
   };
 }
+
+export const isValidClientMobile = (value, required = false) => {
+  if (value == null) return !required;
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const text = String(value).trim();
+  return text === "" ? !required : /^(?:[0-9]{11}|\+81[0-9]{10})$/.test(text);
+};
+
+export const clientMobileMessage = "Enter 11 digits (09012345678) or +81 followed by 10 digits (+819012345678).";

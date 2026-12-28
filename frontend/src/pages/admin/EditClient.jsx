@@ -22,7 +22,7 @@ import {
   updateClient,
 } from "../../services/clientService";
 import { getItineraries } from "../../services/itineraryService";
-import { isValidPhoneNumber, phoneInputProps, phoneNumberMessage } from "../../utils/phoneNumber";
+import { isValidClientMobile, clientMobileMessage } from "../../utils/phoneNumber";
 import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const itineraryName = (itinerary) => itinerary.itineraryName || itinerary.title || "Untitled itinerary";
@@ -151,6 +151,13 @@ function EditClient() {
     return () => { active = false; };
   }, [itineraryRetry]);
 
+  const [mobileTouched, setMobileTouched] = useState(false);
+  const [alternateTouched, setAlternateTouched] = useState(false);
+  const mobileFormatError = !formData.mobileNumber.trim()
+    ? "Mobile Number is required."
+    : !isValidClientMobile(formData.mobileNumber, true) && clientMobileMessage;
+  const alternateFormatError = !isValidClientMobile(formData.alternateNumber) && clientMobileMessage;
+
   // Handle Input Changes
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -165,13 +172,10 @@ function EditClient() {
   // Update Client
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setMobileTouched(true);
+    setAlternateTouched(true);
 
-    const invalidPhones = [["Mobile Number", formData.mobileNumber, true], ["Alternate Number", formData.alternateNumber, false]]
-      .filter(([, value, required]) => !isValidPhoneNumber(value, required)).map(([label]) => label);
-    if (invalidPhones.length) {
-      alert(invalidPhones.join(", ") + ": " + phoneNumberMessage);
-      return;
-    }
+    if (mobileFormatError || alternateFormatError) return;
 
     try {
       setSaving(true);
@@ -342,10 +346,16 @@ function EditClient() {
                       type="tel"
                       name="mobileNumber"
                       value={formData.mobileNumber}
-                      {...phoneInputProps(handleChange)}
+                      onChange={handleChange}
+                      onBlur={() => setMobileTouched(true)}
+                      aria-invalid={mobileTouched && mobileFormatError ? true : undefined}
+                      aria-describedby={mobileTouched && mobileFormatError ? "edit-client-mobile-error" : undefined}
                       className={inputClass}
-                      required
+                      aria-required="true"
                     />
+                    {mobileTouched && mobileFormatError && (
+                      <p id="edit-client-mobile-error" role="alert" className="mt-1 text-sm text-red-700">{mobileFormatError}</p>
+                    )}
                   </div>
 
                   <div>
@@ -355,9 +365,15 @@ function EditClient() {
                       type="tel"
                       name="alternateNumber"
                       value={formData.alternateNumber}
-                      {...phoneInputProps(handleChange)}
+                      onChange={handleChange}
+                      onBlur={() => setAlternateTouched(true)}
+                      aria-invalid={alternateTouched && alternateFormatError ? true : undefined}
+                      aria-describedby={alternateTouched && alternateFormatError ? "edit-client-alternate-error" : undefined}
                       className={inputClass}
                     />
+                    {alternateTouched && alternateFormatError && (
+                      <p id="edit-client-alternate-error" role="alert" className="mt-1 text-sm text-red-700">{alternateFormatError}</p>
+                    )}
                   </div>
 
                   <div>
