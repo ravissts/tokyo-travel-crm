@@ -5,6 +5,7 @@ const User = require("../models/User");
 const cloudinary = require("../config/cloudinary");
 const { isObjectIdOrHexString } = require("mongoose");
 const { assignmentSummaries, withAssignmentTransaction, applyAssignments } = require("./clientItineraryController");
+const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
 const isValidClientMobile = (value, required = false) => {
   if (value == null) return !required;
   if (typeof value !== "string" && typeof value !== "number") return false;
@@ -68,9 +69,9 @@ const invalidClientEmailMessage = "Enter a valid email address.";
 const checkClientContacts = async (req, res) => {
   const { email, mobileNumber } = normalizeContacts(req.body?.email, req.body?.mobileNumber);
   const alternateNumber = req.body?.alternateNumber;
-  if (!isValidClientMobile(req.body?.mobileNumber, true)) return res.status(400).json({ success: false, message: "Mobile Number: " + clientMobileMessage });
+  if (!isValidPhoneNumber(req.body?.mobileNumber, true)) return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
   if (!isValidEmailAddress(email, true)) return res.status(400).json({ success: false, message: invalidClientEmailMessage });
-  if (!isValidClientMobile(alternateNumber)) return res.status(400).json({ success: false, message: "Alternate Number: " + clientMobileMessage });
+  if (!isValidPhoneNumber(alternateNumber)) return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
   const alternate = String(alternateNumber ?? "").trim();
   if (alternateMatchesMobile(mobileNumber, alternate)) return res.status(400).json({ success: false, message: repeatedClientPhoneMessage });
   try {
@@ -104,11 +105,11 @@ const createClient = async (req, res) => {
     const { email, mobileNumber } = normalizeContacts(submittedEmail, submittedMobile);
     const alternate = alternateNumber == null ? alternateNumber : String(alternateNumber).trim();
 
-    if (!isValidClientMobile(submittedMobile, true)) {
-      return res.status(400).json({ success: false, message: "Mobile Number: " + clientMobileMessage });
+    if (!isValidPhoneNumber(submittedMobile, true)) {
+      return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
     }
-    if (!isValidClientMobile(alternateNumber)) {
-      return res.status(400).json({ success: false, message: "Alternate Number: " + clientMobileMessage });
+    if (!isValidPhoneNumber(alternateNumber)) {
+      return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
     }
     if (!isValidEmailAddress(email, true)) return res.status(400).json({ success: false, message: invalidClientEmailMessage });
     if (alternateMatchesMobile(mobileNumber, alternate)) {
