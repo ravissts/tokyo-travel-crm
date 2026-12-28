@@ -6,14 +6,6 @@ const cloudinary = require("../config/cloudinary");
 const { isObjectIdOrHexString } = require("mongoose");
 const { assignmentSummaries, withAssignmentTransaction, applyAssignments } = require("./clientItineraryController");
 const { isValidPhoneNumber, phoneNumberMessage } = require("../utils/phoneNumber");
-const isValidClientMobile = (value, required = false) => {
-  if (value == null) return !required;
-  if (typeof value !== "string" && typeof value !== "number") return false;
-  const text = String(value).trim();
-  return text === "" ? !required : /^(?:[0-9]{11}|\+81[0-9]{10})$/.test(text);
-};
-
-const clientMobileMessage = "Enter 11 digits (09012345678) or +81 followed by 10 digits (+819012345678).";
 const { isValidEmailAddress } = require("../utils/emailAddress");
 
 // ======================================
@@ -386,11 +378,11 @@ const updateClient = async (req, res) => {
       removeHeroImage,
     } = req.body;
 
-    if (mobileNumber !== undefined && !isValidClientMobile(mobileNumber, true)) {
-      return res.status(400).json({ success: false, message: "Mobile Number: " + clientMobileMessage });
+    if (mobileNumber !== undefined && !isValidPhoneNumber(mobileNumber, true)) {
+      return res.status(400).json({ success: false, message: "Mobile Number: " + phoneNumberMessage });
     }
-    if (alternateNumber !== undefined && !isValidClientMobile(alternateNumber)) {
-      return res.status(400).json({ success: false, message: "Alternate Number: " + clientMobileMessage });
+    if (alternateNumber !== undefined && !isValidPhoneNumber(alternateNumber)) {
+      return res.status(400).json({ success: false, message: "Alternate Number: " + phoneNumberMessage });
     }
     if (email !== undefined && !isValidEmailAddress(email, true)) {
       return res.status(400).json({ success: false, message: invalidClientEmailMessage });

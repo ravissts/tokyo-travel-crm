@@ -22,7 +22,7 @@ import {
   updateClient,
 } from "../../services/clientService";
 import { getItineraries } from "../../services/itineraryService";
-import { isValidClientMobile, clientMobileMessage } from "../../utils/phoneNumber";
+import { isValidPhoneNumber, phoneNumberMessage } from "../../utils/phoneNumber";
 import useSaveNavigation from "../../utils/useSaveNavigation";
 
 const itineraryName = (itinerary) => itinerary.itineraryName || itinerary.title || "Untitled itinerary";
@@ -155,8 +155,19 @@ function EditClient() {
   const [alternateTouched, setAlternateTouched] = useState(false);
   const mobileFormatError = !formData.mobileNumber.trim()
     ? "Mobile Number is required."
-    : !isValidClientMobile(formData.mobileNumber, true) && clientMobileMessage;
-  const alternateFormatError = !isValidClientMobile(formData.alternateNumber) && clientMobileMessage;
+    : !isValidPhoneNumber(formData.mobileNumber, true) && phoneNumberMessage;
+  const alternateFormatError = !isValidPhoneNumber(formData.alternateNumber) && phoneNumberMessage;
+
+  const handleMobileChange = (event) => {
+    const { name, value } = event.target;
+    if (/^[0-9]{0,10}$/.test(value) || (formData[name].length > 10 && value.length < formData[name].length)) {
+      handleChange(event);
+    } else if (name === "mobileNumber") {
+      setMobileTouched(true);
+    } else {
+      setAlternateTouched(true);
+    }
+  };
 
   // Handle Input Changes
   const handleChange = (e) => {
@@ -346,7 +357,8 @@ function EditClient() {
                       type="tel"
                       name="mobileNumber"
                       value={formData.mobileNumber}
-                      onChange={handleChange}
+                      inputMode="numeric"
+                      onChange={handleMobileChange}
                       onBlur={() => setMobileTouched(true)}
                       aria-invalid={mobileTouched && mobileFormatError ? true : undefined}
                       aria-describedby={mobileTouched && mobileFormatError ? "edit-client-mobile-error" : undefined}
@@ -365,7 +377,8 @@ function EditClient() {
                       type="tel"
                       name="alternateNumber"
                       value={formData.alternateNumber}
-                      onChange={handleChange}
+                      inputMode="numeric"
+                      onChange={handleMobileChange}
                       onBlur={() => setAlternateTouched(true)}
                       aria-invalid={alternateTouched && alternateFormatError ? true : undefined}
                       aria-describedby={alternateTouched && alternateFormatError ? "edit-client-alternate-error" : undefined}
