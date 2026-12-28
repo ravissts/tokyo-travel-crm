@@ -23,7 +23,7 @@ const initialCounts = { adults: 1, children: 0, infants: 0 };
 const maxRooms = 100;
 const mealOptions = mealTypes.map(([, label]) => label);
 
-function Field({ label, value, onChange, type = "text", required, maxLength, onBlur, min = 0, max = 999 }) {
+function Field({ label, value, onChange, type = "text", required, maxLength, onBlur, fieldError, min = 0, max = 999 }) {
   const changeValue = (event) => onChange(event.target.value);
   return (
     <label className="block min-w-0">
@@ -32,8 +32,9 @@ function Field({ label, value, onChange, type = "text", required, maxLength, onB
         <textarea className={inputClass} value={value ?? ""} onChange={(event) => onChange(event.target.value)} rows={3} maxLength={maxLength} required={required} />
       ) : (
         <input className={inputClass} type={type} value={value ?? ""} onChange={changeValue}
-          onBlur={onBlur} required={required} maxLength={maxLength} min={type === "number" ? min : undefined} max={type === "number" ? max : undefined} />
+          aria-invalid={fieldError ? true : undefined} onBlur={onBlur} required={required} maxLength={maxLength} min={type === "number" ? min : undefined} max={type === "number" ? max : undefined} />
       )}
+      {fieldError && <span role="alert" className="mt-1 block text-sm text-red-700">{fieldError}</span>}
     </label>
   );
 }
@@ -95,6 +96,7 @@ function VoucherFields({ voucher }) {
   const guestId = useRef(Math.max(0, ...fields.guests.map(({ id }) => id)) + 1);
   const [masters, setMasters] = useState({});
   const [saving, setSaving] = useState(false);
+  const [phoneError, setPhoneError] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -108,11 +110,29 @@ function VoucherFields({ voucher }) {
   }, []);
 
   const setField = (key, value) => setFields((current) => ({ ...current, [key]: value }));
+  const validatePhone = () => {
+    setPhoneError(isValidHotelPhoneNumber(fields.hotelPhone, true) ? "" : hotelPhoneNumberMessage);
+  };
+  const changePhone = (value) => {
+    const international = value.startsWith("+81");
+    const digits = value.replace(/\D/g, "");
+    if (digits.length > (international ? 12 : 11)) {
+      setPhoneError(international ? "Enter at most 10 digits after +81." : "Enter at most 11 digits without a country code.");
+      return;
+    }
+    if (!/^\+?[0-9 -]*$/.test(value) || value.length > 160) {
+      setPhoneError(hotelPhoneNumberMessage);
+      return;
+    }
+    setPhoneError("");
+    setField("hotelPhone", value);
+  };
   const setRoom = (id, key, value) => setFields((current) => ({
     ...current, rooms: current.rooms.map((room) => room.key === id ? { ...room, [key]: value } : room),
   }));
   const applyHotel = (id) => {
     const hotel = masters.hotels?.find((item) => item._id === id);
+    if (hotel) setPhoneError("");
     if (hotel) setFields((current) => ({
       ...current, hotelName: hotel.hotelName, hotelAddress: hotel.address,
       hotelPhone: hotel.contactNumber, hotelEmail: hotel.email,
@@ -190,7 +210,7 @@ function VoucherFields({ voucher }) {
       return;
     }
     if (!isValidHotelPhoneNumber(fields.hotelPhone, true)) {
-      setError("Telephone: " + hotelPhoneNumberMessage);
+      setPhoneError(hotelPhoneNumberMessage);
       return;
     }
     const totals = namesAndCounts(fields);
@@ -247,7 +267,10 @@ function VoucherFields({ voucher }) {
           {masters.error && <p role="status" className="text-sm text-slate-600">Hotel records could not be loaded. You can enter hotel details directly.</p>}
           <div className={gridClass}>
             {hotelFields.map(([key, label, limit, type, required = true]) => (
-              <Field key={key} label={label} maxLength={limit} type={type} required={required} value={fields[key]} onChange={(value) => setField(key, value)} />
+              <Field key={key} label={label} maxLength={limit} type={type} required={required} value={fields[key]}
+                fieldError={key === "hotelPhone" ? phoneError : undefined}
+                onBlur={key === "hotelPhone" ? validatePhone : undefined}
+                onChange={key === "hotelPhone" ? changePhone : (value) => setField(key, value)} />
             ))}
           </div>
         </FormSection>
@@ -307,13 +330,17 @@ function VoucherFields({ voucher }) {
                   </li>
                 ))}
               </ul>
-              <label className="block min-w-0">
-                <span className="mb-1.5! block text-sm font-semibold text-slate-800">Assign Guest to Room {index + 1}</span>
-                <select className={inputClass} value="" disabled={!unassigned.length} onChange={(event) => setRoom(room.key, "guestIds", [...room.guestIds, Number(event.target.value)])}>
-                  <option value="" disabled>{unassigned.length ? "Select a guest" : "No unassigned guests"}</option>
-                  {unassigned.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </label>
+              {unassigned.length > 0 ? (
+                <label className="block min-w-0">
+                  <span className="mb-1.5! block text-sm font-semibold text-slate-800">Assign Guest to Room {index + 1}</span>
+                  <select className={inputClass} value="" onChange={(event) => setRoom(room.key, "guestIds", [...room.guestIds, Number(event.target.value)])}>
+                    <option value="" disabled>Select a guest</option>
+                    {unassigned.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <p className="text-sm text-slate-600">All guests are already assigned.</p>
+              )}
               <div className={gridClass}>
                 <Field label="Room Category" required maxLength={250} value={room.category} onChange={(value) => setRoom(room.key, "category", value)} />
                 <RoomMeals value={room.mealType} onChange={(value) => setRoom(room.key, "mealType", value)} />
