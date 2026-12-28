@@ -6,7 +6,7 @@ import { ArrowLeft, Save } from "lucide-react";
 import AdminSidebar from "../../components/layout/AdminSidebar";
 import AdminHeader from "../../components/layout/AdminHeader";
 import { checkClientContacts, createClient } from "../../services/clientService";
-import { isValidClientMobile, clientMobileMessage } from "../../utils/phoneNumber";
+import { isValidPhoneNumber, phoneNumberMessage } from "../../utils/phoneNumber";
 import useSaveNavigation from "../../utils/useSaveNavigation";
 
 export function invalidClientFields(form, formData) {
@@ -18,8 +18,8 @@ export function invalidClientFields(form, formData) {
   return fields.filter(([name]) => {
     const input = form.elements.namedItem(name);
     return !input.checkValidity() || (name === "fullName" && !formData.fullName.trim()) ||
-      (name === "mobileNumber" && !isValidClientMobile(formData.mobileNumber, true)) ||
-      (name === "alternateNumber" && !isValidClientMobile(formData.alternateNumber));
+      (name === "mobileNumber" && !isValidPhoneNumber(formData.mobileNumber, true)) ||
+      (name === "alternateNumber" && !isValidPhoneNumber(formData.alternateNumber));
   }).map(([, label]) => label);
 }
 
@@ -65,13 +65,24 @@ function AddClient() {
   const [alternateTouched, setAlternateTouched] = useState(false);
   const mobileFormatError = !formData.mobileNumber.trim()
     ? "Mobile Number is required."
-    : !isValidClientMobile(formData.mobileNumber, true) && clientMobileMessage;
-  const alternateFormatError = !isValidClientMobile(formData.alternateNumber) && clientMobileMessage;
+    : !isValidPhoneNumber(formData.mobileNumber, true) && phoneNumberMessage;
+  const alternateFormatError = !isValidPhoneNumber(formData.alternateNumber) && phoneNumberMessage;
 
   const mobileError = (mobileTouched && mobileFormatError) ||
     (duplicateContacts?.mobileDigits === mobileDigits && duplicateContacts.errors.mobileNumber);
   const alternateError = (alternateTouched && alternateFormatError) ||
     (duplicateContacts?.alternateDigits === alternateDigits && duplicateContacts.errors.alternateNumber);
+
+  const handleMobileChange = (event) => {
+    const { name, value } = event.target;
+    if (/^[0-9]{0,10}$/.test(value)) {
+      handleChange(event);
+    } else if (name === "mobileNumber") {
+      setMobileTouched(true);
+    } else {
+      setAlternateTouched(true);
+    }
+  };
 
   // Handle Input Changes
   const handleChange = (e) => {
@@ -243,7 +254,8 @@ function AddClient() {
                     type="tel"
                     name="mobileNumber"
                     value={formData.mobileNumber}
-                    onChange={handleChange}
+                    inputMode="numeric"
+                    onChange={handleMobileChange}
                     onBlur={() => setMobileTouched(true)}
                     placeholder="Enter mobile number"
                     aria-invalid={mobileError ? true : undefined}
@@ -266,7 +278,8 @@ function AddClient() {
                     type="tel"
                     name="alternateNumber"
                     value={formData.alternateNumber}
-                    onChange={handleChange}
+                    inputMode="numeric"
+                    onChange={handleMobileChange}
                     onBlur={() => setAlternateTouched(true)}
                     placeholder="Enter alternate number"
                     aria-invalid={alternateError ? true : undefined}
