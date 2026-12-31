@@ -10,7 +10,6 @@ export const buttonClass = "inline-flex min-h-11 items-center justify-center gap
 export const primaryClass = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#073F52] px-4! py-2! text-sm font-semibold text-white hover:bg-[#0d546a] disabled:opacity-50";
 export const gridClass = "grid min-w-0 gap-4 sm:grid-cols-2";
 
-export const maxImageFiles = 10;
 const maxImageSize = 5 * 1024 * 1024;
 export const isImageUrl = (value) => /^https?:\/\//i.test(value ?? "") && URL.canParse(value);
 
@@ -116,7 +115,7 @@ function FilePreview({ file }) {
   return <img ref={imageRef} alt={file.name} className="aspect-video w-full rounded-lg bg-slate-100 object-cover" />;
 }
 
-export function ImageFields({ label, images = [], files = [], remainingFiles, setImages, setFiles }) {
+export function ImageFields({ label, images = [], files = [], setImages, setFiles }) {
   const id = useId();
   const [error, setError] = useState("");
   const [navigation, setNavigation] = useState({ previous: false, next: false });
@@ -149,8 +148,8 @@ export function ImageFields({ label, images = [], files = [], remainingFiles, se
     const selected = Array.from(event.target.files);
     event.target.value = "";
     if (!selected.length) return;
-    if (selected.length > remainingFiles || selected.some((file) => !file.type.startsWith("image/") || file.size > maxImageSize)) {
-      setError("Select image files up to 5 MB each, with at most 10 new files per save.");
+    if (selected.some((file) => !file.type.startsWith("image/") || file.size > maxImageSize)) {
+      setError("Select image files up to 5 MB each.");
       return;
     }
     setError("");
@@ -162,7 +161,7 @@ export function ImageFields({ label, images = [], files = [], remainingFiles, se
       <label htmlFor={id} className="text-sm font-semibold text-slate-800">{label}</label>
       <input id={id} type="file" accept="image/*" multiple onChange={addFiles} aria-describedby={id + "-help"}
         className="w-full min-w-0 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2! text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[#E9F6F9] file:px-3 file:py-2 file:font-semibold file:text-[#073F52]" />
-      <p id={id + "-help"} className="text-xs text-slate-600">5 MB per file. {remainingFiles} of 10 upload slots available for this save.</p>
+      <p id={id + "-help"} className="text-xs text-slate-600">5 MB per file.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {count > 0 && (
         <div className="grid min-w-0 gap-2">

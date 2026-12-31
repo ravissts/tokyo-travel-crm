@@ -13,7 +13,7 @@ import ItineraryFlights from "./itinerary/ItineraryFlights";
 import ItineraryGeneralFields from "./itinerary/ItineraryGeneralFields";
 import ItineraryDayBuilder from "./itinerary/ItineraryDayBuilder";
 import { mealTypes } from "./itinerary/ItineraryDayCard";
-import { buttonClass, cardClass, Field, isImageUrl, maxImageFiles, primaryClass, RichDescription } from "./itinerary/ItineraryFields";
+import { buttonClass, cardClass, Field, isImageUrl, primaryClass, RichDescription } from "./itinerary/ItineraryFields";
 
 const packageFields = [["inclusions", "Inclusions"], ["exclusions", "Exclusions"], ["importantPoints", "Important Points"]];
 export const assignedPackageDetails = (record) => record.customPackageDetails ??
@@ -148,7 +148,6 @@ export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmen
     (!(rangeDays(rooming.checkInDate, rooming.checkOutDate) > 1) ||
       rooming.checkInDate < form.startDate || rooming.checkOutDate > form.endDate));
   const fileCount = days.reduce((count, day) => count + (day.files?.length ?? 0), 0);
-  const remainingFiles = Math.max(0, maxImageFiles - fileCount);
 
   const setField = (name, value) => {
     setMessage("");
@@ -223,10 +222,6 @@ export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmen
       setError("Enter the itinerary name and destination.");
       return;
     }
-    if (fileCount > maxImageFiles) {
-      setError("Remove images to leave at most 10 new files per save.");
-      return;
-    }
     try {
       setSaving(true);
       const selectedNights = showAccommodation && hotelNights.length ? hotelNights.filter(({ hotelId }) => hotelId) : undefined;
@@ -278,7 +273,7 @@ export function ItineraryForm({ initial, notice, focusedDay, clientId, assignmen
           </section>
         )}
         <ItineraryDayBuilder days={days} onChange={updateDay} onAdd={scheduled ? undefined : addDay}
-          onRemove={scheduled ? undefined : removeDay} remainingFiles={remainingFiles} focusedDay={focusedDay}
+          onRemove={scheduled ? undefined : removeDay} focusedDay={focusedDay}
           showDate={Boolean(clientId)} readOnlyDate={scheduled} />
         {showAccommodation && (
           <ItineraryAccommodation hotelId={form.hotelId} nights={hotelNights}

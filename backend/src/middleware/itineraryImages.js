@@ -3,7 +3,7 @@ const multer = require("multer");
 const imageField = /^days\[[1-9]\d*\]\[images\]$/;
 const uploadImages = multer({
   storage: multer.memoryStorage(),
-  limits: { files: 10, fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, callback) => {
     if (!imageField.test(file.fieldname) || !file.mimetype.startsWith("image/")) {
       return callback(new Error("Use image files in days[dayNumber][images]"));
