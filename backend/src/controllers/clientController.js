@@ -524,25 +524,22 @@ const updateClient = async (req, res) => {
 };
 
 // ======================================
-// DELETE CLIENT (SOFT DELETE)
+// DELETE CLIENT
 // ======================================
 
 const deleteClient = async (req, res) => {
   try {
-    const client = await Client.findOne({
+    const { deletedCount } = await Client.deleteOne({
       _id: req.params.id,
       isDeleted: false,
     });
 
-    if (!client) {
+    if (!deletedCount) {
       return res.status(404).json({
         success: false,
         message: "Client not found",
       });
     }
-
-    client.isDeleted = true;
-    await client.save();
 
     res.status(200).json({
       success: true,
