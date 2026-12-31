@@ -222,7 +222,7 @@ const updateHotel = async (req, res) => {
   }
 };
 
-// Delete Hotel (Soft Delete)
+// Delete Hotel
 const deleteHotel = async (req, res) => {
   const { id } = req.params;
 
@@ -231,12 +231,9 @@ const deleteHotel = async (req, res) => {
   }
 
   try {
-    const result = await Hotel.updateOne(
-      { _id: id, isDeleted: false },
-      { $set: { isDeleted: true } }
-    );
+    const { deletedCount } = await Hotel.deleteOne({ _id: id, isDeleted: false });
 
-    if (!result.matchedCount) {
+    if (!deletedCount) {
       return res.status(404).json({ success: false, message: "Hotel not found" });
     }
 
