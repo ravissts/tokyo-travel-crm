@@ -43,7 +43,7 @@ function MealCheckboxes({ value = "", onChange }) {
   );
 }
 
-export default function ItineraryDayCard({ day, update, remove, number, remainingFiles, showDate, readOnlyDate }) {
+export default function ItineraryDayCard({ day, update, remove, number, showDate, readOnlyDate }) {
   return (
     <section aria-labelledby={"itinerary-day-" + day.key} className={cardClass + " grid gap-4"}>
       <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-3!">
@@ -79,7 +79,7 @@ export default function ItineraryDayCard({ day, update, remove, number, remainin
         <MealCheckboxes value={day.meal} onChange={(value) => update("meal", value)} />
       </div>
       <RichDescription label="Remarks" value={day.remarks} onChange={(value) => update("remarks", value)} />
-      <ImageFields label="Day Images" images={day.images} files={day.files} remainingFiles={remainingFiles}
+      <ImageFields label="Day Images" images={day.images} files={day.files}
         setImages={(value) => update("images", value)} setFiles={(value) => update("files", value)} />
     </section>
   );
